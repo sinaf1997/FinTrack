@@ -4,12 +4,18 @@ import express from 'express';
 import helmet from 'helmet';
 import { CLIENT_URL } from './config/env';
 import { db } from './db';
+import { errorHandler } from './middleware/errorHandler';
+import authRoutes from './modules/auth/auth.routes';
+import usersRoutes from './modules/users/users.routes';
 
 const app = express();
 
 app.use(helmet());
 app.use(cors({ origin: CLIENT_URL }));
 app.use(express.json());
+
+app.use('/api/auth', authRoutes);
+app.use('/api/users', usersRoutes);
 
 app.get('/api/health', async (_request, response, next) => {
   try {
@@ -19,5 +25,7 @@ app.get('/api/health', async (_request, response, next) => {
     next(error);
   }
 });
+
+app.use(errorHandler);
 
 export default app;
