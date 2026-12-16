@@ -56,4 +56,5 @@ export interface PaginatedTransactions {
 
 export interface LayoutContext {
   refreshKey: number
+  openQuickAdd: () => void
 }

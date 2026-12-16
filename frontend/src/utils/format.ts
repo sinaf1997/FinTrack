@@ -1,6 +1,18 @@
 export const formatMoney = (amount: number, currency: string) =>
   new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount)
 
+export const formatAmount = (amount: number, currency: string) =>
+  `${new Intl.NumberFormat(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(amount)} ${currency}`
+
+export const formatCompact = (amount: number) =>
+  new Intl.NumberFormat(undefined, {
+    notation: 'compact',
+    maximumFractionDigits: 0,
+  })
+    .format(amount)
+    .replace(/\s/g, '')
+    .toLowerCase()
+
 export const formatDateTime = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
