@@ -8,6 +8,13 @@
       "when": 1797323537192,
       "tag": "0000_elite_patch",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797422016184,
+      "tag": "0001_ambitious_husk",
+      "breakpoints": true
     }
   ]
 }

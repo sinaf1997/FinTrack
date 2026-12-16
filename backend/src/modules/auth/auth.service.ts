@@ -16,9 +16,9 @@ type AuthUserRow = QueryResultRow & {
   name: string;
   email: string;
   password_hash?: string;
-  role: 'user' | 'admin' | null;
-  currency: string | null;
-  created_at: Date | string | null;
+  role: 'user' | 'admin';
+  currency: string;
+  created_at: Date | string;
 };
 
 type AuthResult = {
