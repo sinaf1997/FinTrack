@@ -1,7 +1,5 @@
 import {
   ArrowDownLeft,
-  ArrowLeft,
-  ArrowRight,
   ArrowUpRight,
   Lightbulb,
   Plus,
@@ -15,25 +13,11 @@ import { getOverview } from '../api/analytics'
 import { getErrorMessage } from '../api/client'
 import CashFlowChart from '../components/charts/CashFlowChart'
 import SpendingDonut, { getTopSpendingCategory } from '../components/charts/SpendingDonut'
+import MonthPicker, { currentMonthValue, monthLabel } from '../components/MonthPicker'
 import { useAuth } from '../context/AuthContext'
 import type { AnalyticsOverview } from '../types/analytics'
 import type { LayoutContext } from '../types/transaction'
 import { formatAmount } from '../utils/format'
-
-const currentMonthValue = (date: Date) =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
-
-const monthLabel = (month: string) =>
-  new Date(`${month}-01T12:00:00`).toLocaleDateString(undefined, {
-    month: 'long',
-    year: 'numeric',
-  })
-
-const shiftMonth = (month: string, offset: number) => {
-  const [year, monthNumber] = month.split('-').map(Number)
-  const shifted = new Date(year, monthNumber - 1 + offset, 1)
-  return currentMonthValue(shifted)
-}
 
 const greetingForHour = (hour: number) => {
   if (hour < 12) return 'Good morning'
@@ -95,28 +79,7 @@ export default function Overview() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex h-10 items-center gap-2 rounded-xl border border-border bg-card px-2 shadow-sm">
-            <button
-              type="button"
-              aria-label="Previous month"
-              onClick={() => setMonth((value) => shiftMonth(value, -1))}
-              className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <ArrowLeft size={15} />
-            </button>
-            <span className="min-w-[118px] text-center text-xs font-medium text-foreground">
-              {monthName}
-            </span>
-            <button
-              type="button"
-              aria-label="Next month"
-              disabled={month >= currentMonth}
-              onClick={() => setMonth((value) => shiftMonth(value, 1))}
-              className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <ArrowRight size={15} />
-            </button>
-          </div>
+          <MonthPicker value={month} onChange={setMonth} />
           <button
             type="button"
             onClick={openQuickAdd}

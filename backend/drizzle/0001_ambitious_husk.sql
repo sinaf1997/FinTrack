@@ -58,6 +58,7 @@ CREATE UNIQUE INDEX "categories_user_name_type_idx" ON "categories" USING btree 
 CREATE UNIQUE INDEX "document_chunks_document_id_chunk_index_idx" ON "document_chunks" USING btree ("document_id","chunk_index");--> statement-breakpoint
 CREATE INDEX "document_chunks_embedding_hnsw_idx" ON "document_chunks" USING hnsw ("embedding" vector_cosine_ops);--> statement-breakpoint
 CREATE INDEX "savings_goals_user_id_idx" ON "savings_goals" USING btree ("user_id");--> statement-breakpoint
+CREATE INDEX "savings_contributions_goal_contributed_at_idx" ON "savings_contributions" USING btree ("goal_id","contributed_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "transactions_user_type_occurred_at_idx" ON "transactions" USING btree ("user_id","type","occurred_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "transactions_category_id_idx" ON "transactions" USING btree ("category_id");--> statement-breakpoint
 CREATE INDEX "users_reset_token_hash_idx" ON "users" USING btree ("reset_token_hash") WHERE "users"."reset_token_hash" is not null;--> statement-breakpoint

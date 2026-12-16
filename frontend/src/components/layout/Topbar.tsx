@@ -9,7 +9,11 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { getBudgets } from '../../api/budgets'
 import { useAuth } from '../../context/AuthContext'
+import type { Budget } from '../../types/budget'
+import { currentMonthValue } from '../MonthPicker'
+import { formatAmount } from '../../utils/format'
 
 const pageNames: Record<string, string> = {
   '/': 'Overview',
@@ -25,20 +29,34 @@ const pageNames: Record<string, string> = {
 
 interface TopbarProps {
   onToggleSidebar: () => void
+  refreshKey: number
 }
 
-export default function Topbar({ onToggleSidebar }: TopbarProps) {
+export default function Topbar({ onToggleSidebar, refreshKey }: TopbarProps) {
   const { user, logout } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
   const [openPopover, setOpenPopover] = useState<'notifications' | 'account' | null>(null)
+  const [budgetAlerts, setBudgetAlerts] = useState<Budget[]>([])
   const searchRef = useRef<HTMLInputElement>(null)
   const popoverRef = useRef<HTMLDivElement>(null)
   const initials = user?.name.trim().charAt(0).toUpperCase() || 'U'
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
   const pageName = pageNames[location.pathname] ?? 'Overview'
+
+  useEffect(() => {
+    let active = true
+    getBudgets(currentMonthValue())
+      .then(({ items }) => {
+        if (active) setBudgetAlerts(items.filter((budget) => budget.status !== 'ok'))
+      })
+      .catch(() => {
+        if (active) setBudgetAlerts([])
+      })
+    return () => { active = false }
+  }, [refreshKey])
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
@@ -157,12 +175,34 @@ export default function Topbar({ onToggleSidebar }: TopbarProps) {
               className="relative rounded-lg p-2 text-muted-foreground hover:bg-muted"
             >
               <Bell size={18} />
-              <span className="absolute right-2 top-2 size-1.5 rounded-full bg-primary" />
+              {budgetAlerts.length > 0 && <span className="absolute right-2 top-2 size-1.5 rounded-full bg-primary" />}
             </button>
             {openPopover === 'notifications' && (
-              <div className="absolute right-0 top-12 w-56 rounded-xl border border-border bg-card p-4 text-sm shadow-lg">
+              <div className="absolute right-0 top-12 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-card p-4 text-sm shadow-lg">
                 <p className="font-semibold text-foreground">Notifications</p>
-                <p className="mt-2 text-xs text-muted-foreground">No notifications yet.</p>
+                {budgetAlerts.length === 0 ? (
+                  <p className="mt-2 text-xs text-muted-foreground">No notifications yet.</p>
+                ) : (
+                  <ul className="mt-2 divide-y divide-border">
+                    {budgetAlerts.map((budget) => (
+                      <li key={budget.id} className={`py-2 text-xs ${budget.status === 'exceeded' ? 'text-expense' : 'text-amber-700'}`}>
+                        {budget.status === 'exceeded'
+                          ? `${budget.categoryName} is over budget by ${formatAmount(Math.abs(budget.remaining), user?.currency ?? 'ETB')}`
+                          : `${budget.categoryName} is at ${budget.percent}% of its budget`}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenPopover(null)
+                    navigate('/budgets')
+                  }}
+                  className="mt-3 text-xs font-semibold text-primary hover:underline"
+                >
+                  View budgets
+                </button>
               </div>
             )}
           </div>

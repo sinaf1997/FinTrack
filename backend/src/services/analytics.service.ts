@@ -1,16 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { db } from '../db';
-
-const dateInTimezone = (date: Date, timeZone: string): string => {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(date);
-  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
-  return `${values.year}-${values.month}-${values.day}`;
-};
+import { currentMonthInTimezone, dateInTimezone, monthBounds } from '../utils/dates';
 
 const numberValue = (value: unknown): number => Number(value ?? 0);
 
@@ -20,12 +10,12 @@ export const getOverview = async (
   timeZone: string,
 ) => {
   const now = new Date();
-  const month = requestedMonth ?? dateInTimezone(now, timeZone).slice(0, 7);
-  const monthStart = `${month}-01 00:00:00`;
+  const month = requestedMonth ?? currentMonthInTimezone(timeZone);
+  const { start, end } = monthBounds(month, timeZone);
+  const monthStart = start.toISOString();
+  const monthEnd = end.toISOString();
   const [year, monthNumber] = month.split('-').map(Number);
   const daysInMonth = new Date(year, monthNumber, 0).getDate();
-  const nextMonth = new Date(Date.UTC(year, monthNumber, 1));
-  const monthEnd = `${nextMonth.toISOString().slice(0, 7)}-01 00:00:00`;
   const today = dateInTimezone(now, timeZone);
 
   const [totalsResult, todayResult, savingsResult, cashFlowResult, spendingResult] =
@@ -36,8 +26,8 @@ export const getOverview = async (
           COALESCE(SUM(amount) FILTER (WHERE type = 'expense'), 0)::float8 AS expenses
         FROM transactions
         WHERE user_id = ${userId}
-          AND (occurred_at AT TIME ZONE ${timeZone}) >= ${monthStart}::timestamp
-          AND (occurred_at AT TIME ZONE ${timeZone}) < ${monthEnd}::timestamp
+          AND occurred_at >= ${monthStart}::timestamptz
+          AND occurred_at < ${monthEnd}::timestamptz
       `),
       db.execute(sql`
         SELECT COALESCE(SUM(amount), 0)::float8 AS total
@@ -62,8 +52,8 @@ export const getOverview = async (
             COALESCE(SUM(amount) FILTER (WHERE type = 'expense'), 0)::float8 AS expenses
           FROM transactions
           WHERE user_id = ${userId}
-            AND (occurred_at AT TIME ZONE ${timeZone}) >= ${monthStart}::timestamp
-            AND (occurred_at AT TIME ZONE ${timeZone}) < ${monthEnd}::timestamp
+            AND occurred_at >= ${monthStart}::timestamptz
+            AND occurred_at < ${monthEnd}::timestamptz
           GROUP BY 1
         )
         SELECT
@@ -83,8 +73,8 @@ export const getOverview = async (
         LEFT JOIN categories ON categories.id = transactions.category_id
         WHERE transactions.user_id = ${userId}
           AND transactions.type = 'expense'
-          AND (transactions.occurred_at AT TIME ZONE ${timeZone}) >= ${monthStart}::timestamp
-          AND (transactions.occurred_at AT TIME ZONE ${timeZone}) < ${monthEnd}::timestamp
+          AND transactions.occurred_at >= ${monthStart}::timestamptz
+          AND transactions.occurred_at < ${monthEnd}::timestamptz
         GROUP BY transactions.category_id, categories.name
         ORDER BY SUM(transactions.amount) DESC
       `),
