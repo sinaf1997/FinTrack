@@ -7,6 +7,7 @@ import { db } from './db';
 import { errorHandler } from './middleware/errorHandler';
 import authRoutes from './modules/auth/auth.routes';
 import usersRoutes from './modules/users/users.routes';
+import analyticsRoutes from './routes/analytics.routes';
 import categoriesRoutes from './routes/categories.routes';
 import transactionsRoutes from './routes/transactions.routes';
 
@@ -21,6 +22,7 @@ app.use('/api/users', usersRoutes);
 
 app.use('/api/categories', categoriesRoutes);
 app.use('/api/transactions', transactionsRoutes);
+app.use('/api/analytics', analyticsRoutes);
 
 app.get('/api/health', async (_request, response, next) => {
   try {

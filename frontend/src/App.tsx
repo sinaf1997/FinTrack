@@ -1,39 +1,16 @@
-import { useState } from 'react'
-import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
-import Navbar from './components/layout/Navbar'
-import QuickAddExpense from './components/QuickAddExpense'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import AppLayout from './components/layout/AppLayout'
 import { AuthProvider } from './context/AuthContext'
 import Categories from './pages/Categories'
-import Dashboard from './pages/Dashboard'
+import ComingSoon from './pages/ComingSoon'
 import ForgotPassword from './pages/ForgotPassword'
 import Login from './pages/Login'
+import Overview from './pages/Overview'
 import Profile from './pages/Profile'
 import Register from './pages/Register'
 import ResetPassword from './pages/ResetPassword'
 import Transactions from './pages/Transactions'
 import { ProtectedRoute, PublicRoute } from './routes/ProtectedRoute'
-import type { LayoutContext } from './types/transaction'
-
-function AppLayout() {
-  const [quickAddOpen, setQuickAddOpen] = useState(false)
-  const [refreshKey, setRefreshKey] = useState(0)
-  const context: LayoutContext = { refreshKey }
-
-  return (
-    <div className="min-h-screen">
-      <Navbar onQuickAdd={() => setQuickAddOpen(true)} />
-      <main className="mx-auto max-w-5xl p-4 sm:p-6">
-        <Outlet context={context} />
-      </main>
-      {quickAddOpen && (
-        <QuickAddExpense
-          onClose={() => setQuickAddOpen(false)}
-          onSaved={() => setRefreshKey((key) => key + 1)}
-        />
-      )}
-    </div>
-  )
-}
 
 function App() {
   return (
@@ -49,10 +26,15 @@ function App() {
 
           <Route element={<ProtectedRoute />}>
             <Route element={<AppLayout />}>
-              <Route path="/" element={<Dashboard />} />
+              <Route path="/" element={<Overview />} />
               <Route path="/transactions" element={<Transactions />} />
               <Route path="/categories" element={<Categories />} />
               <Route path="/profile" element={<Profile />} />
+              <Route path="/budgets" element={<ComingSoon title="Budgets" />} />
+              <Route path="/savings" element={<ComingSoon title="Savings goals" />} />
+              <Route path="/reports" element={<ComingSoon title="Reports" />} />
+              <Route path="/assistant" element={<ComingSoon title="AI Assistant" />} />
+              <Route path="/help" element={<ComingSoon title="Help & resources" />} />
             </Route>
           </Route>
 

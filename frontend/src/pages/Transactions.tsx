@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useOutletContext } from 'react-router-dom'
+import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
 import { listCategories } from '../api/categories'
 import { getErrorMessage } from '../api/client'
 import { listTransactions, removeTransaction } from '../api/transactions'
@@ -24,6 +24,8 @@ type ModalState = { transaction?: Transaction; defaultType?: TransactionType } |
 export default function Transactions() {
   const { user } = useAuth()
   const { refreshKey } = useOutletContext<LayoutContext>()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const urlSearch = searchParams.get('search') ?? ''
   const currency = user?.currency ?? 'ETB'
 
   const [categories, setCategories] = useState<Category[]>([])
@@ -31,8 +33,8 @@ export default function Transactions() {
   const [categoryId, setCategoryId] = useState('')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
-  const [searchInput, setSearchInput] = useState('')
-  const [search, setSearch] = useState('')
+  const [searchInput, setSearchInput] = useState(urlSearch)
+  const [search, setSearch] = useState(urlSearch)
   const [page, setPage] = useState(1)
   const [reloadKey, setReloadKey] = useState(0)
 
@@ -48,12 +50,26 @@ export default function Transactions() {
   }, [])
 
   useEffect(() => {
+    setSearchInput(urlSearch)
+    setSearch(urlSearch)
+    setPage(1)
+  }, [urlSearch])
+
+  useEffect(() => {
     const timer = setTimeout(() => {
-      setSearch(searchInput.trim())
+      const nextSearch = searchInput.trim()
+      setSearch(nextSearch)
       setPage(1)
+      if (nextSearch !== urlSearch) {
+        setSearchParams((current) => {
+          if (nextSearch) current.set('search', nextSearch)
+          else current.delete('search')
+          return current
+        }, { replace: true })
+      }
     }, 400)
     return () => clearTimeout(timer)
-  }, [searchInput])
+  }, [searchInput, setSearchParams, urlSearch])
 
   useEffect(() => {
     let cancelled = false
@@ -121,6 +137,12 @@ export default function Transactions() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold text-sidebar">Transactions</h1>
         <div className="flex gap-2">
+          <Link
+            to="/categories"
+            className={`${secondaryButtonClass} inline-flex items-center`}
+          >
+            Manage categories
+          </Link>
           <button
             type="button"
             onClick={() => setModal({ defaultType: 'income' })}

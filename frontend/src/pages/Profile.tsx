@@ -62,7 +62,7 @@ export default function Profile() {
   };
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+    <main>
       <h1 className="mb-6 text-2xl font-bold text-sidebar">Profile</h1>
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="rounded-card border border-border bg-card p-5 shadow-sm sm:p-6">
