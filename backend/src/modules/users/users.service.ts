@@ -17,18 +17,18 @@ type UserRow = QueryResultRow & {
   name: string;
   email: string;
   password_hash?: string;
-  role: 'user' | 'admin' | null;
-  currency: string | null;
-  created_at: Date | string | null;
+  role: 'user' | 'admin';
+  currency: string;
+  created_at: Date | string;
 };
 
 export const toUser = (row: UserRow): UserRecord => ({
   id: row.id,
   name: row.name,
   email: row.email,
-  role: row.role ?? 'user',
-  currency: row.currency ?? 'ETB',
-  createdAt: row.created_at ? new Date(row.created_at).toISOString() : '',
+  role: row.role,
+  currency: row.currency,
+  createdAt: new Date(row.created_at).toISOString(),
 });
 
 export const getUserById = async (id: string): Promise<UserRecord> => {

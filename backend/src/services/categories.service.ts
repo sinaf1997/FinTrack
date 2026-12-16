@@ -17,7 +17,7 @@ type CategoryRow = typeof categories.$inferSelect;
 const toDto = (row: CategoryRow): CategoryDto => ({
   id: row.id,
   name: row.name,
-  type: row.type ?? 'expense',
+  type: row.type,
   isDefault: row.userId === null,
 });
 
@@ -97,7 +97,7 @@ export const renameCategory = async (
   name: string,
 ): Promise<CategoryDto> => {
   const existing = await getOwnCategory(userId, id);
-  await assertNameAvailable(userId, name, existing.type ?? 'expense', id);
+  await assertNameAvailable(userId, name, existing.type, id);
   const [row] = await db
     .update(categories)
     .set({ name })
