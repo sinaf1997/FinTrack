@@ -11,6 +11,16 @@ const client = axios.create({
   headers: { 'Content-Type': 'application/json' },
 });
 
+export const getErrorMessage = (error: unknown): string => {
+  if (axios.isAxiosError<{ message?: string }>(error)) {
+    return error.response?.data?.message ?? error.message;
+  }
+  if (error instanceof Error) {
+    return error.message;
+  }
+  return 'An unexpected error occurred';
+};
+
 client.interceptors.request.use((config) => {
   const accessToken = localStorage.getItem('accessToken');
   if (accessToken) {

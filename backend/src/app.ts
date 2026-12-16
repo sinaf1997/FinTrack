@@ -7,6 +7,8 @@ import { db } from './db';
 import { errorHandler } from './middleware/errorHandler';
 import authRoutes from './modules/auth/auth.routes';
 import usersRoutes from './modules/users/users.routes';
+import categoriesRoutes from './routes/categories.routes';
+import transactionsRoutes from './routes/transactions.routes';
 
 const app = express();
 
@@ -16,6 +18,9 @@ app.use(express.json());
 
 app.use('/api/auth', authRoutes);
 app.use('/api/users', usersRoutes);
+
+app.use('/api/categories', categoriesRoutes);
+app.use('/api/transactions', transactionsRoutes);
 
 app.get('/api/health', async (_request, response, next) => {
   try {
