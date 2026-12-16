@@ -1,0 +1,20 @@
+export const formatMoney = (amount: number, currency: string) =>
+  new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount)
+
+export const formatDateTime = (iso: string) =>
+  new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+
+const pad = (n: number) => String(n).padStart(2, '0')
+
+// Value for <input type="datetime-local"> in the user's local time
+export const toLocalInputValue = (value: string | Date = new Date()) => {
+  const d = typeof value === 'string' ? new Date(value) : value
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+// Local day boundaries as ISO strings, from a yyyy-mm-dd date input
+export const startOfDayISO = (date: string) => new Date(`${date}T00:00:00`).toISOString()
+export const endOfDayISO = (date: string) => new Date(`${date}T23:59:59.999`).toISOString()
+
+export const isValidAmount = (value: string) =>
+  /^\d+(\.\d{1,2})?$/.test(value.trim()) && Number(value) > 0
