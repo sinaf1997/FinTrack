@@ -8,7 +8,9 @@ import { errorHandler } from './middleware/errorHandler';
 import authRoutes from './modules/auth/auth.routes';
 import usersRoutes from './modules/users/users.routes';
 import analyticsRoutes from './routes/analytics.routes';
+import budgetsRoutes from './routes/budgets.routes';
 import categoriesRoutes from './routes/categories.routes';
+import savingsRoutes from './routes/savings.routes';
 import transactionsRoutes from './routes/transactions.routes';
 
 const app = express();
@@ -23,6 +25,8 @@ app.use('/api/users', usersRoutes);
 app.use('/api/categories', categoriesRoutes);
 app.use('/api/transactions', transactionsRoutes);
 app.use('/api/analytics', analyticsRoutes);
+app.use('/api/budgets', budgetsRoutes);
+app.use('/api/savings', savingsRoutes);
 
 app.get('/api/health', async (_request, response, next) => {
   try {

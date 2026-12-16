@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import AppLayout from './components/layout/AppLayout'
 import { AuthProvider } from './context/AuthContext'
+import Budgets from './pages/Budgets'
 import Categories from './pages/Categories'
 import ComingSoon from './pages/ComingSoon'
 import ForgotPassword from './pages/ForgotPassword'
@@ -9,6 +10,7 @@ import Overview from './pages/Overview'
 import Profile from './pages/Profile'
 import Register from './pages/Register'
 import ResetPassword from './pages/ResetPassword'
+import Savings from './pages/Savings'
 import Transactions from './pages/Transactions'
 import { ProtectedRoute, PublicRoute } from './routes/ProtectedRoute'
 
@@ -30,8 +32,8 @@ function App() {
               <Route path="/transactions" element={<Transactions />} />
               <Route path="/categories" element={<Categories />} />
               <Route path="/profile" element={<Profile />} />
-              <Route path="/budgets" element={<ComingSoon title="Budgets" />} />
-              <Route path="/savings" element={<ComingSoon title="Savings goals" />} />
+              <Route path="/budgets" element={<Budgets />} />
+              <Route path="/savings" element={<Savings />} />
               <Route path="/reports" element={<ComingSoon title="Reports" />} />
               <Route path="/assistant" element={<ComingSoon title="AI Assistant" />} />
               <Route path="/help" element={<ComingSoon title="Help & resources" />} />

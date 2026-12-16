@@ -407,7 +407,29 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "savings_contributions_goal_contributed_at_idx": {
+          "name": "savings_contributions_goal_contributed_at_idx",
+          "columns": [
+            {
+              "expression": "goal_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "contributed_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "savings_contributions_goal_id_savings_goals_id_fk": {
           "name": "savings_contributions_goal_id_savings_goals_id_fk",

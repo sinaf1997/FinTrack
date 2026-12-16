@@ -141,11 +141,33 @@ export const savingsContributions = pgTable(
       .references(() => savingsGoals.id, { onDelete: 'cascade' }),
     amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
     contributedAt: timestamp('contributed_at', { withTimezone: true }).notNull().defaultNow(),
+    storageMethod: text('storage_method').notNull().default('cash'),
+    bankName: text('bank_name'),
+    personName: text('person_name'),
+    storageDescription: text('storage_description'),
+    note: text('note'),
   },
   (table) => [
     check(
       'savings_contributions_amount_positive',
       sql`${table.amount} > 0`,
+    ),
+    index('savings_contributions_goal_contributed_at_idx').on(
+      table.goalId,
+      table.contributedAt.desc(),
+    ),
+    check(
+      'savings_contributions_storage_method_check',
+      sql`${table.storageMethod} IN ('cash', 'bank', 'person', 'other')`,
+    ),
+    check(
+      'savings_contributions_storage_details_check',
+      sql`(
+        (${table.storageMethod} = 'cash' AND ${table.bankName} IS NULL AND ${table.personName} IS NULL AND ${table.storageDescription} IS NULL)
+        OR (${table.storageMethod} = 'bank' AND ${table.bankName} IS NOT NULL AND btrim(${table.bankName}) <> '' AND ${table.personName} IS NULL AND ${table.storageDescription} IS NULL)
+        OR (${table.storageMethod} = 'person' AND ${table.bankName} IS NULL AND ${table.storageDescription} IS NULL)
+        OR (${table.storageMethod} = 'other' AND ${table.bankName} IS NULL AND ${table.personName} IS NULL AND ${table.storageDescription} IS NOT NULL AND btrim(${table.storageDescription}) <> '')
+      )`,
     ),
   ],
 ).enableRLS();

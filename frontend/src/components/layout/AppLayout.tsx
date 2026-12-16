@@ -58,7 +58,7 @@ export default function AppLayout() {
           />
         )}
         <div className="min-w-0 flex-1">
-          <Topbar onToggleSidebar={toggleSidebar} />
+          <Topbar onToggleSidebar={toggleSidebar} refreshKey={refreshKey} />
           <main className="mx-auto w-full max-w-7xl p-4 sm:p-6">
             <Outlet context={{ refreshKey, openQuickAdd }} />
           </main>
