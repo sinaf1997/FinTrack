@@ -17,7 +17,14 @@ import MonthPicker, { currentMonthValue, monthLabel } from '../components/MonthP
 import { useAuth } from '../context/AuthContext'
 import type { AnalyticsOverview } from '../types/analytics'
 import type { LayoutContext } from '../types/transaction'
-import { formatAmount } from '../utils/format'
+import { formatAmount, formatDateTime } from '../utils/format'
+import HourlyChart from '../components/charts/HourlyChart'
+import { getDailyReport } from '../api/reports'
+import { getBudgets } from '../api/budgets'
+import { listTransactions } from '../api/transactions'
+import type { DailyReport } from '../types/reports'
+import type { Budget } from '../types/budget'
+import type { Transaction } from '../types/transaction'
 
 const greetingForHour = (hour: number) => {
   if (hour < 12) return 'Good morning'
@@ -37,6 +44,9 @@ export default function Overview() {
   const [data, setData] = useState<AnalyticsOverview | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [daily, setDaily] = useState<DailyReport | null>(null)
+  const [budgets, setBudgets] = useState<Budget[]>([])
+  const [recent, setRecent] = useState<Transaction[]>([])
   const currency = user?.currency ?? 'ETB'
   const firstName = user?.name.trim().split(/\s+/)[0] ?? 'there'
   const greeting = greetingForHour(new Date().getHours())
@@ -60,6 +70,27 @@ export default function Overview() {
     return () => {
       active = false
     }
+  }, [month, refreshKey])
+
+  useEffect(() => {
+    let active = true
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date()).replace(/\//g, '-')
+    Promise.all([
+      getDailyReport(today),
+      getBudgets(month),
+      listTransactions({ limit: 5, page: 1 }),
+    ]).then(([dailyData, budgetData, transactionsData]) => {
+      if (!active) return
+      setDaily(dailyData)
+      setBudgets(budgetData.items.slice(0, 4))
+      setRecent(transactionsData.items)
+    }).catch(() => undefined)
+    return () => { active = false }
   }, [month, refreshKey])
 
   const isEmpty = data
@@ -226,6 +257,71 @@ export default function Overview() {
             </span>
           </div>
         </article>
+      </section>
+      <section className="grid gap-5 lg:grid-cols-2">
+        <article className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+          <div className="flex items-start justify-between">
+            <div>
+              <h2 className="text-base font-semibold text-foreground">Today by hour</h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {formatAmount(daily?.totals.expenses ?? 0, currency)} spent today
+                {daily?.highestSpendingHour ? ` · Peak at ${daily.highestSpendingHour.hour}:00` : ''}
+              </p>
+            </div>
+            <Link to="/reports?tab=daily" className="text-xs font-semibold text-primary">View report ↗</Link>
+          </div>
+          {daily ? (
+            <HourlyChart data={daily.hourly} peakHour={daily.highestSpendingHour?.hour ?? null} currency={currency} />
+          ) : <Skeleton className="mt-4 h-[280px] w-full" />}
+        </article>
+        <article className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+          <div className="flex items-start justify-between">
+            <h2 className="text-base font-semibold text-foreground">Budget progress</h2>
+            <Link to="/budgets" className="text-xs font-semibold text-primary">View all</Link>
+          </div>
+          {budgets.length === 0 ? (
+            <div className="mt-5 rounded-xl bg-background p-5 text-sm text-muted-foreground">
+              No budgets for this month. <Link to="/budgets" className="font-semibold text-primary">Create a budget</Link>
+            </div>
+          ) : (
+            <div className="mt-5 space-y-4">
+              {budgets.map((budget) => (
+                <div key={budget.id}>
+                  <div className="flex justify-between text-xs">
+                    <span className="font-medium text-foreground">{budget.categoryName}</span>
+                    <span className="text-muted-foreground">{formatAmount(budget.spent, currency)} / {formatAmount(budget.amount, currency)}</span>
+                  </div>
+                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100">
+                    <div className={`h-full rounded-full ${budget.status === 'exceeded' ? 'bg-red-500' : budget.status === 'warning' ? 'bg-amber-500' : 'bg-primary'}`} style={{ width: `${Math.min(budget.percent, 100)}%` }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </article>
+      </section>
+      <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+        <div className="flex items-start justify-between">
+          <h2 className="text-base font-semibold text-foreground">Recent transactions</h2>
+          <Link to="/transactions" className="text-xs font-semibold text-primary">View all</Link>
+        </div>
+        {recent.length === 0 ? (
+          <p className="mt-5 text-sm text-muted-foreground">No recent transactions.</p>
+        ) : (
+          <ul className="mt-3 divide-y divide-border">
+            {recent.map((transaction) => (
+              <li key={transaction.id} className="flex items-center justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-foreground">{transaction.description ?? transaction.source ?? 'Transaction'}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{transaction.categoryName ?? 'Uncategorized'} · {formatDateTime(transaction.occurredAt)}</p>
+                </div>
+                <span className={`shrink-0 text-sm font-semibold ${transaction.type === 'income' ? 'text-income' : 'text-expense'}`}>
+                  {transaction.type === 'income' ? '+' : '-'}{formatAmount(transaction.amount, currency)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
     </div>
   )

@@ -11,7 +11,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react'
-import { NavLink } from 'react-router-dom'
+import { NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 
 const mainLinks = [
@@ -37,6 +37,7 @@ export default function Sidebar({
   onToggleCollapsed,
 }: SidebarProps) {
   const { user } = useAuth()
+  const location = useLocation()
   const initials = user?.name.trim().charAt(0).toUpperCase() || 'U'
   const accountType = user?.role === 'admin' ? 'Admin' : 'Personal account'
 
@@ -83,7 +84,13 @@ export default function Sidebar({
             end={to === '/'}
             onClick={onClose}
             title={collapsed ? label : undefined}
-            className={({ isActive }) => `${linkClass({ isActive })} ${collapsed ? 'lg:justify-center lg:px-0' : ''}`}
+            className={({ isActive }) => {
+              const active =
+                isActive ||
+                (to === '/transactions' && ['/import', '/categories'].includes(location.pathname)) ||
+                (to === '/reports' && location.pathname === '/reports')
+              return `${linkClass({ isActive: active })} ${collapsed ? 'lg:justify-center lg:px-0' : ''}`
+            }}
           >
             <Icon size={18} className="shrink-0" />
             <span className={collapsed ? 'lg:hidden' : ''}>{label}</span>

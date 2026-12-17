@@ -26,13 +26,17 @@ export default function Transactions() {
   const { refreshKey } = useOutletContext<LayoutContext>()
   const [searchParams, setSearchParams] = useSearchParams()
   const urlSearch = searchParams.get('search') ?? ''
+  const urlType = (searchParams.get('type') as TypeFilter) || ''
+  const urlCategoryId = searchParams.get('categoryId') ?? ''
+  const urlFrom = searchParams.get('from') ?? ''
+  const urlTo = searchParams.get('to') ?? ''
   const currency = user?.currency ?? 'ETB'
 
   const [categories, setCategories] = useState<Category[]>([])
-  const [type, setType] = useState<TypeFilter>('')
-  const [categoryId, setCategoryId] = useState('')
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
+  const [type, setType] = useState<TypeFilter>(urlType)
+  const [categoryId, setCategoryId] = useState(urlCategoryId)
+  const [from, setFrom] = useState(urlFrom)
+  const [to, setTo] = useState(urlTo)
   const [searchInput, setSearchInput] = useState(urlSearch)
   const [search, setSearch] = useState(urlSearch)
   const [page, setPage] = useState(1)
@@ -52,8 +56,12 @@ export default function Transactions() {
   useEffect(() => {
     setSearchInput(urlSearch)
     setSearch(urlSearch)
+    setType(urlType)
+    setCategoryId(urlCategoryId)
+    setFrom(urlFrom)
+    setTo(urlTo)
     setPage(1)
-  }, [urlSearch])
+  }, [urlSearch, urlType, urlCategoryId, urlFrom, urlTo])
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -137,6 +145,12 @@ export default function Transactions() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold text-sidebar">Transactions</h1>
         <div className="flex gap-2">
+          <Link
+            to="/import"
+            className={`${secondaryButtonClass} inline-flex items-center`}
+          >
+            Import CSV
+          </Link>
           <Link
             to="/categories"
             className={`${secondaryButtonClass} inline-flex items-center`}

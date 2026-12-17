@@ -22,6 +22,7 @@ const pageNames: Record<string, string> = {
   '/budgets': 'Budgets',
   '/savings': 'Savings goals',
   '/reports': 'Reports',
+  '/import': 'Import transactions',
   '/assistant': 'AI Assistant',
   '/profile': 'Settings',
   '/help': 'Help & resources',
