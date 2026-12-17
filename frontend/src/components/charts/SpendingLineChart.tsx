@@ -1,5 +1,6 @@
 import {
   CartesianGrid,
+  Legend,
   Line,
   LineChart,
   ResponsiveContainer,
@@ -12,6 +13,7 @@ import { formatAmount, formatCompact } from '../../utils/format'
 export interface SpendingPoint {
   label: string
   value: number
+  income?: number
   tooltipLabel: string
 }
 
@@ -22,6 +24,7 @@ interface SpendingLineChartProps {
 }
 
 export default function SpendingLineChart({ data, currency, period }: SpendingLineChartProps) {
+  const hasIncome = data.some((point) => point.income !== undefined)
   const ticks = period === 'daily'
     ? data.filter((_, index) => index % 4 === 0).map((point) => point.label)
     : undefined
@@ -51,7 +54,10 @@ export default function SpendingLineChart({ data, currency, period }: SpendingLi
           />
           <Tooltip
             labelFormatter={labelFor}
-            formatter={(value) => [formatAmount(Number(value), currency, { fixedDecimals: true }), 'Spent']}
+            formatter={(value, name) => [
+              formatAmount(Number(value), currency, { fixedDecimals: true }),
+              name === 'income' ? 'Income' : 'Spent',
+            ]}
             contentStyle={{
               borderRadius: 12,
               borderColor: '#E2E8F0',
@@ -59,14 +65,27 @@ export default function SpendingLineChart({ data, currency, period }: SpendingLi
               fontSize: 12,
             }}
           />
+          {hasIncome && <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />}
           <Line
             type="monotone"
             dataKey="value"
+            name="Spent"
             stroke="#EF4444"
             strokeWidth={2}
             dot={false}
             activeDot={{ r: 4, strokeWidth: 0 }}
           />
+          {hasIncome && (
+            <Line
+              type="monotone"
+              dataKey="income"
+              name="Income"
+              stroke="#10B981"
+              strokeWidth={2}
+              dot={false}
+              activeDot={{ r: 4, strokeWidth: 0 }}
+            />
+          )}
         </LineChart>
       </ResponsiveContainer>
     </div>

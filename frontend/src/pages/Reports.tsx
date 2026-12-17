@@ -263,6 +263,7 @@ function ReportDashboard({
     ? (data as DailyReport).incomeExpenseByHour.map((point) => ({
         label: `${point.hour}:00`,
         value: point.expenses,
+        income: point.income,
         tooltipLabel: `${pad(point.hour)}:00 - ${pad((point.hour + 1) % 24)}:00`,
       }))
     : []
@@ -270,6 +271,7 @@ function ReportDashboard({
     ? (data as WeeklyReport).daily.map((point) => ({
         label: `${dayName(point.date)} ${Number(point.date.slice(-2))}`,
         value: point.expenses,
+        income: point.income,
         tooltipLabel: new Date(`${point.date}T12:00:00Z`).toLocaleDateString(undefined, {
           weekday: 'short',
           day: 'numeric',
@@ -283,6 +285,7 @@ function ReportDashboard({
     ? monthlyData.weeks.map((week) => ({
         label: `Wk ${week.week}`,
         value: week.expenses,
+        income: week.income,
         tooltipLabel: `Week ${week.week} · ${monthDayLabel(week.start)}–${monthDayLabel(week.end)} · ${formatAmount(week.expenses, currency, { fixedDecimals: true })}`,
       }))
     : []
@@ -293,50 +296,43 @@ function ReportDashboard({
   let barTitle: string
   let barSubtitle: string
   let barData: IncomeExpenseBarPoint[]
-  let selectedBarLabel: string | undefined
 
   if (period === 'daily') {
     const daily = data as DailyReport
-    spendingTitle = 'Spending by hour'
-    spendingSubtitle = `Hour of the day vs amount ${chartSubtitle}`
+    spendingTitle = 'Income vs spending by hour'
+    spendingSubtitle = `Hourly income and spending ${chartSubtitle}`
     spendingPoints = dailyLine
     barTitle = 'Income vs expenses'
-    barSubtitle = 'By time of day'
-    barData = daily.incomeExpenseByPeriod.map((item) => ({
-      label: item.label,
-      income: item.income,
-      expenses: item.expenses,
-    }))
+    barSubtitle = 'Full day total'
+    barData = [{
+      label: 'Total',
+      income: daily.totals.income,
+      expenses: daily.totals.expenses,
+    }]
   } else if (period === 'weekly') {
     const weekly = data as WeeklyReport
-    spendingTitle = 'Spending by day'
-    spendingSubtitle = `Day of the week vs amount ${chartSubtitle}`
+    spendingTitle = 'Income vs spending by day'
+    spendingSubtitle = `Daily income and spending ${chartSubtitle}`
     spendingPoints = weeklyLine
     barTitle = 'Income vs expenses'
-    barSubtitle = 'By day'
-    barData = weekly.daily.map((item) => ({
-      label: dayName(item.date),
-      income: item.income,
-      expenses: item.expenses,
-    }))
+    barSubtitle = 'Full week total'
+    barData = [{
+      label: 'Total',
+      income: weekly.totals.income,
+      expenses: weekly.totals.expenses,
+    }]
   } else {
     const monthly = data as MonthlyReport
-    spendingTitle = 'Spending by week'
-    spendingSubtitle = `Week of the month vs amount ${chartSubtitle}`
+    spendingTitle = 'Income vs spending by week'
+    spendingSubtitle = `Weekly income and spending ${chartSubtitle}`
     spendingPoints = monthlyLine
     barTitle = 'Income vs expenses'
-    barSubtitle = 'Monthly history'
-    barData = monthly.history.map((item) => ({
-      label: new Date(`${item.month}-01T12:00:00Z`).toLocaleDateString(undefined, {
-        month: 'short',
-        timeZone: 'UTC',
-      }) + ` ${item.month.slice(-2)}`,
-      income: item.income,
-      expenses: item.expenses,
-    }))
-    selectedBarLabel = barData.find((item) => item.label.startsWith(
-      new Date(`${monthly.month}-01T12:00:00Z`).toLocaleDateString(undefined, { month: 'short', timeZone: 'UTC' }),
-    ) && item.label.endsWith(monthly.month.slice(-2)))?.label
+    barSubtitle = 'Full month total'
+    barData = [{
+      label: 'Total',
+      income: monthly.totals.income,
+      expenses: monthly.totals.expenses,
+    }]
   }
 
   const netTone = net >= 0 ? 'border-emerald-100 bg-emerald-50' : 'border-red-100 bg-red-50'
@@ -367,7 +363,7 @@ function ReportDashboard({
             </div>
             <span className="flex size-8 items-center justify-center rounded-lg bg-emerald-50 text-primary"><LineChartIcon size={16} /></span>
           </div>
-          {spent > 0
+          {spent > 0 || income > 0
             ? <SpendingLineChart data={spendingPoints} currency={currency} period={period} />
             : <div className="flex h-[260px] items-center justify-center text-sm text-muted-foreground">No spending in this period.</div>}
         </article>
@@ -380,7 +376,7 @@ function ReportDashboard({
             <span className="flex size-8 items-center justify-center rounded-lg bg-emerald-50 text-primary"><BrainCircuit size={16} /></span>
           </div>
           {barData.some((item) => item.income > 0 || item.expenses > 0)
-            ? <IncomeExpenseBars data={barData} currency={currency} selectedLabel={selectedBarLabel} />
+            ? <IncomeExpenseBars data={barData} currency={currency} />
             : <div className="flex h-[280px] items-center justify-center text-sm text-muted-foreground">No activity in this period.</div>}
         </article>
       </section>
