@@ -11,3 +11,14 @@ export const getWeeklyReport = (date: string) =>
 
 export const getMonthlyReport = (month: string) =>
   client.get<MonthlyReport>('/reports/monthly', { params: { month, tz: tz() } }).then((r) => r.data)
+
+export const exportReport = (
+  period: 'daily' | 'weekly' | 'monthly',
+  periodValue: string,
+) =>
+  client.get<Blob>('/reports/export', {
+    params: period === 'monthly'
+      ? { period, month: periodValue, tz: tz() }
+      : { period, date: periodValue, tz: tz() },
+    responseType: 'blob',
+  }).then((r) => r.data)

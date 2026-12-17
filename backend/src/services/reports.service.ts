@@ -41,7 +41,7 @@ export const getDailyReport = async (userId: string, date: string | undefined, t
   const selected = date ?? dateInTimezone(new Date(), tz);
   const { start, end } = dayBounds(selected, tz);
 
-  const [totalsResult, hourlyResult, categoryResult, transactionResult] = await Promise.all([
+  const [totalsResult, hourlyResult, hourlyTotalsResult, periodResult, categoryResult, transactionResult] = await Promise.all([
     db.execute(sql`
       SELECT
         COALESCE(SUM(amount) FILTER (WHERE type = 'income'), 0)::float8 AS income,
@@ -68,6 +68,33 @@ export const getDailyReport = async (userId: string, date: string | undefined, t
       LEFT JOIN hours ON hours.hour = calendar.hour
       ORDER BY calendar.hour
     `),
+    db.execute(sql`
+      SELECT EXTRACT(HOUR FROM (occurred_at AT TIME ZONE ${tz}))::int AS hour,
+        COALESCE(SUM(amount) FILTER (WHERE type = 'income'), 0)::float8 AS income,
+        COALESCE(SUM(amount) FILTER (WHERE type = 'expense'), 0)::float8 AS expenses
+      FROM transactions
+      WHERE user_id = ${userId}
+        AND occurred_at >= ${start.toISOString()}::timestamptz
+        AND occurred_at < ${end.toISOString()}::timestamptz
+      GROUP BY 1
+      ORDER BY 1
+    `),
+    db.execute(sql`
+      SELECT
+        CASE
+          WHEN EXTRACT(HOUR FROM (occurred_at AT TIME ZONE ${tz})) BETWEEN 5 AND 11 THEN 'morning'
+          WHEN EXTRACT(HOUR FROM (occurred_at AT TIME ZONE ${tz})) BETWEEN 12 AND 16 THEN 'afternoon'
+          WHEN EXTRACT(HOUR FROM (occurred_at AT TIME ZONE ${tz})) BETWEEN 17 AND 21 THEN 'evening'
+          ELSE 'night'
+        END AS key,
+        COALESCE(SUM(amount) FILTER (WHERE type = 'income'), 0)::float8 AS income,
+        COALESCE(SUM(amount) FILTER (WHERE type = 'expense'), 0)::float8 AS expenses
+      FROM transactions
+      WHERE user_id = ${userId}
+        AND occurred_at >= ${start.toISOString()}::timestamptz
+        AND occurred_at < ${end.toISOString()}::timestamptz
+      GROUP BY key
+    `),
     categoriesFor(userId, start, end),
     db.execute(sql`
       SELECT transactions.id, COALESCE(transactions.description, transactions.source, 'Transaction') AS description,
@@ -89,6 +116,12 @@ export const getDailyReport = async (userId: string, date: string | undefined, t
   const income = roundMoney(num(totalsRow?.income));
   const expenses = roundMoney(num(totalsRow?.expenses));
   const hourly = [...hourlyResult].map((row) => ({ hour: Number(row.hour), expenses: roundMoney(num(row.expenses)) }));
+  const hourlyTotalsMap = new Map(
+    [...hourlyTotalsResult].map((row) => [
+      Number(row.hour),
+      { income: roundMoney(num(row.income)), expenses: roundMoney(num(row.expenses)) },
+    ]),
+  );
   const peak = hourly.reduce((best, row) => row.expenses > best.expenses ? row : best, hourly[0]);
   const categories = categoryResult;
   const topCategory = categories[0] ?? null;
@@ -106,9 +139,22 @@ export const getDailyReport = async (userId: string, date: string | undefined, t
     const typed = key as keyof typeof periods;
     periods[typed] = roundMoney(periods[typed]);
   });
+  const periodLabels = {
+    morning: 'Morning',
+    afternoon: 'Afternoon',
+    evening: 'Evening',
+    night: 'Night',
+  } as const;
+  const totalsByPeriod = new Map(
+    [...periodResult].map((row) => [
+      String(row.key),
+      { income: roundMoney(num(row.income)), expenses: roundMoney(num(row.expenses)) },
+    ]),
+  );
 
   return {
     date: selected,
+    timezone: tz,
     totals: { income, expenses, net: roundMoney(income - expenses) },
     transactionCount: Number(totalsRow?.transactionCount ?? 0),
     highestSpendingHour: peak.expenses > 0 ? { hour: peak.hour, total: peak.expenses } : null,
@@ -117,7 +163,18 @@ export const getDailyReport = async (userId: string, date: string | undefined, t
       ? { id: expensive.id, description: expensive.description, categoryName: expensive.categoryName, amount: roundMoney(num(expensive.amount)), occurredAt: new Date(expensive.occurredAt).toISOString() }
       : null,
     hourly,
+    incomeExpenseByHour: hourly.map((row) => ({
+      hour: row.hour,
+      income: hourlyTotalsMap.get(row.hour)?.income ?? 0,
+      expenses: row.expenses,
+    })),
     periods,
+    incomeExpenseByPeriod: (['morning', 'afternoon', 'evening', 'night'] as const).map((key) => ({
+      key,
+      label: periodLabels[key],
+      income: totalsByPeriod.get(key)?.income ?? 0,
+      expenses: totalsByPeriod.get(key)?.expenses ?? 0,
+    })),
     categories,
   };
 };
@@ -126,18 +183,24 @@ export const getWeeklyReport = async (userId: string, date: string | undefined, 
   const selected = date ?? dateInTimezone(new Date(), tz);
   const week = weekBounds(selected, tz);
   const previousEnd = week.start;
-  const previousStart = new Date(previousEnd);
-  previousStart.setUTCDate(previousStart.getUTCDate() - 7);
+  const previousWeekDate = new Date(`${week.startDate}T00:00:00.000Z`);
+  previousWeekDate.setUTCDate(previousWeekDate.getUTCDate() - 7);
+  const previousStartDate = previousWeekDate.toISOString().slice(0, 10);
+  const previousStart = dayBounds(previousStartDate, tz).start;
 
-  const totalsResult = await db.execute(sql`
+  const [totalsResult, categoryResult] = await Promise.all([
+    db.execute(sql`
     SELECT
       COALESCE(SUM(amount) FILTER (WHERE type = 'income'), 0)::float8 AS income,
-      COALESCE(SUM(amount) FILTER (WHERE type = 'expense'), 0)::float8 AS expenses
+      COALESCE(SUM(amount) FILTER (WHERE type = 'expense'), 0)::float8 AS expenses,
+      COUNT(*)::int AS "transactionCount"
     FROM transactions
     WHERE user_id = ${userId}
       AND occurred_at >= ${week.start.toISOString()}::timestamptz
       AND occurred_at < ${week.end.toISOString()}::timestamptz
-  `);
+    `),
+    categoriesFor(userId, week.start, week.end),
+  ]);
   const previousResult = await db.execute(sql`
     SELECT
       COALESCE(SUM(amount) FILTER (WHERE type = 'income'), 0)::float8 AS income,
@@ -168,7 +231,7 @@ export const getWeeklyReport = async (userId: string, date: string | undefined, 
     ORDER BY calendar.date
   `);
 
-  const totalsRow = totalsResult[0] as { income?: unknown; expenses?: unknown } | undefined;
+  const totalsRow = totalsResult[0] as { income?: unknown; expenses?: unknown; transactionCount?: unknown } | undefined;
   const previousRow = previousResult[0] as { income?: unknown; expenses?: unknown } | undefined;
   const income = roundMoney(num(totalsRow?.income));
   const expenses = roundMoney(num(totalsRow?.expenses));
@@ -184,12 +247,17 @@ export const getWeeklyReport = async (userId: string, date: string | undefined, 
   return {
     start: week.startDate,
     end: week.endDate,
+    timezone: tz,
     totals: { income, expenses, net: roundMoney(income - expenses) },
+    transactionCount: Number(totalsRow?.transactionCount ?? 0),
+    highestSpendingCategory: categoryResult[0]
+      ? { name: categoryResult[0].name, total: categoryResult[0].total }
+      : null,
     previousWeek: { income: previousIncome, expenses: previousExpenses, net: roundMoney(previousIncome - previousExpenses) },
     change: { income: percentChange(income, previousIncome), expenses: percentChange(expenses, previousExpenses) },
     daily,
     mostExpensiveDay: most.expenses > 0 ? { date: most.date, total: most.expenses } : null,
-    categories: await categoriesFor(userId, week.start, week.end),
+    categories: categoryResult,
   };
 };
 
@@ -203,7 +271,7 @@ export const getMonthlyReport = async (userId: string, month: string | undefined
   const previousMonth = `${previousDate.getUTCFullYear()}-${String(previousDate.getUTCMonth() + 1).padStart(2, '0')}`;
   const previousBounds = monthBounds(previousMonth, tz);
 
-  const [totalsResult, previousResult, dailyResult, savingsMonthResult, savingsTotalResult] =
+  const [totalsResult, previousResult, dailyResult, savingsMonthResult, savingsTotalResult, categoryResult] =
     await Promise.all([
       db.execute(sql`
         SELECT COALESCE(SUM(amount) FILTER (WHERE type = 'income'), 0)::float8 AS income,
@@ -225,7 +293,8 @@ export const getMonthlyReport = async (userId: string, month: string | undefined
         WITH daily AS (
           SELECT EXTRACT(DAY FROM (occurred_at AT TIME ZONE ${tz}))::int AS day,
             COALESCE(SUM(amount) FILTER (WHERE type = 'income'), 0)::float8 AS income,
-            COALESCE(SUM(amount) FILTER (WHERE type = 'expense'), 0)::float8 AS expenses
+            COALESCE(SUM(amount) FILTER (WHERE type = 'expense'), 0)::float8 AS expenses,
+            COUNT(*)::int AS count
           FROM transactions
           WHERE user_id = ${userId}
             AND occurred_at >= ${start.toISOString()}::timestamptz
@@ -234,7 +303,8 @@ export const getMonthlyReport = async (userId: string, month: string | undefined
         )
         SELECT calendar.day,
           COALESCE(daily.income, 0)::float8 AS income,
-          COALESCE(daily.expenses, 0)::float8 AS expenses
+          COALESCE(daily.expenses, 0)::float8 AS expenses,
+          COALESCE(daily.count, 0)::int AS count
         FROM generate_series(1, ${daysInMonth}) AS calendar(day)
         LEFT JOIN daily ON daily.day = calendar.day
         ORDER BY calendar.day
@@ -253,6 +323,7 @@ export const getMonthlyReport = async (userId: string, month: string | undefined
         JOIN savings_contributions contributions ON contributions.goal_id = goals.id
         WHERE goals.user_id = ${userId}
       `),
+      categoriesFor(userId, start, end),
     ]);
 
   const totalsRow = totalsResult[0] as { income?: unknown; expenses?: unknown } | undefined;
@@ -286,10 +357,40 @@ export const getMonthlyReport = async (userId: string, month: string | undefined
       expenses: roundMoney(num(row?.expenses)),
     });
   }
+  const monthDaily = [...dailyResult].map((row) => ({
+    day: Number(row.day),
+    income: roundMoney(num(row.income)),
+    expenses: roundMoney(num(row.expenses)),
+    count: Number(row.count),
+  }));
+  const weeks = Array.from({ length: daysInMonth > 28 ? 5 : 4 }, (_, index) => {
+    const firstDay = index * 7 + 1;
+    const lastDay = Math.min(firstDay + 6, daysInMonth);
+    const incomeTotal = monthDaily
+      .filter((row) => row.day >= firstDay && row.day <= lastDay)
+      .reduce((sum, row) => sum + row.income, 0);
+    const expenseTotal = monthDaily
+      .filter((row) => row.day >= firstDay && row.day <= lastDay)
+      .reduce((sum, row) => sum + row.expenses, 0);
+    const dateForDay = (day: number) =>
+      `${selected}-${String(day).padStart(2, '0')}`;
+    return {
+      week: index + 1,
+      start: dateForDay(firstDay),
+      end: dateForDay(lastDay),
+      income: roundMoney(incomeTotal),
+      expenses: roundMoney(expenseTotal),
+    };
+  });
 
   return {
     month: selected,
+    timezone: tz,
     totals: { income, expenses, balance: roundMoney(income - expenses) },
+    transactionCount: monthDaily.reduce((count, row) => count + row.count, 0),
+    highestSpendingCategory: categoryResult[0]
+      ? { name: categoryResult[0].name, total: categoryResult[0].total }
+      : null,
     previousMonth: {
       income: previousIncome,
       expenses: previousExpenses,
@@ -312,8 +413,13 @@ export const getMonthlyReport = async (userId: string, month: string | undefined
       contributed: roundMoney(num(savingsMonthRow?.contributed)),
       totalSaved: roundMoney(num(savingsTotalRow?.totalSaved)),
     },
-    daily: [...dailyResult].map((row) => ({ day: Number(row.day), income: roundMoney(num(row.income)), expenses: roundMoney(num(row.expenses)) })),
+    daily: monthDaily.map(({ day, income: dayIncome, expenses: dayExpenses }) => ({
+      day,
+      income: dayIncome,
+      expenses: dayExpenses,
+    })),
+    weeks,
     history,
-    categories: await categoriesFor(userId, start, end),
+    categories: categoryResult,
   };
 };
