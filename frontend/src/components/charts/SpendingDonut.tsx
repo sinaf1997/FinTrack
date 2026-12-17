@@ -2,17 +2,29 @@ import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import type { SpendingCategory } from '../../types/analytics'
 import { formatAmount } from '../../utils/format'
 
-const palette = ['#10B981', '#047857', '#6EE7B7', '#F59E0B', '#94A3B8']
+const defaultPalette = ['#10B981', '#047857', '#6EE7B7', '#F59E0B', '#94A3B8', '#38BDF8']
 
 interface SpendingDonutProps {
   categories: SpendingCategory[]
   total: number
   currency: string
+  maxCategories?: number
+  palette?: string[]
+  showLegend?: boolean
+  emptyMessage?: string
 }
 
-export default function SpendingDonut({ categories, total, currency }: SpendingDonutProps) {
-  const topCategories = categories.slice(0, 4)
-  const remaining = categories.slice(4).reduce((sum, item) => sum + item.total, 0)
+export default function SpendingDonut({
+  categories,
+  total,
+  currency,
+  maxCategories = 4,
+  palette = defaultPalette,
+  showLegend = true,
+  emptyMessage = 'No spending this month yet.',
+}: SpendingDonutProps) {
+  const topCategories = categories.slice(0, maxCategories)
+  const remaining = categories.slice(maxCategories).reduce((sum, item) => sum + item.total, 0)
   const chartData = [
     ...topCategories.map((item) => ({ name: item.name, total: item.total })),
     ...(remaining > 0 ? [{ name: 'Others', total: remaining }] : []),
@@ -26,7 +38,7 @@ export default function SpendingDonut({ categories, total, currency }: SpendingD
   if (total <= 0 || chartData.length === 0) {
     return (
       <div className="flex h-[210px] items-center justify-center rounded-xl bg-background text-center text-sm text-muted-foreground">
-        No spending this month yet.
+        {emptyMessage}
       </div>
     )
   }
@@ -69,15 +81,17 @@ export default function SpendingDonut({ categories, total, currency }: SpendingD
           <span className="mt-1 text-[10px] text-muted-foreground">{currency}</span>
         </div>
       </div>
-      <div className="mt-3 space-y-3">
-        {legend.map((item) => (
-          <div key={item.name} className="flex items-center gap-2 text-xs">
-            <span className="size-2 rounded-full" style={{ backgroundColor: item.color }} />
-            <span className="min-w-0 flex-1 truncate text-muted-foreground">{item.name}</span>
-            <span className="font-semibold text-foreground">{item.percent}%</span>
-          </div>
-        ))}
-      </div>
+      {showLegend && (
+        <div className="mt-3 space-y-3">
+          {legend.map((item) => (
+            <div key={item.name} className="flex items-center gap-2 text-xs">
+              <span className="size-2 rounded-full" style={{ backgroundColor: item.color }} />
+              <span className="min-w-0 flex-1 truncate text-muted-foreground">{item.name}</span>
+              <span className="font-semibold text-foreground">{item.percent}%</span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

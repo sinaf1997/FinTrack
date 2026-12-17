@@ -1,258 +1,415 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
-import { getDailyReport, getMonthlyReport, getWeeklyReport } from '../api/reports'
+import { BrainCircuit, Download, LineChart as LineChartIcon } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { useOutletContext, useSearchParams } from 'react-router-dom'
+import { exportReport, getDailyReport, getMonthlyReport, getWeeklyReport } from '../api/reports'
 import { getErrorMessage } from '../api/client'
-import CashFlowChart from '../components/charts/CashFlowChart'
-import HourlyChart from '../components/charts/HourlyChart'
-import IncomeExpenseBars from '../components/charts/IncomeExpenseBars'
-import MonthlyHistoryChart from '../components/charts/MonthlyHistoryChart'
-import SpendingDonut from '../components/charts/SpendingDonut'
-import MonthPicker, { currentMonthValue, monthLabel } from '../components/MonthPicker'
+import IncomeExpenseBars, { type IncomeExpenseBarPoint } from '../components/charts/IncomeExpenseBars'
+import SpendingLineChart, { type SpendingPoint } from '../components/charts/SpendingLineChart'
+import BudgetProgress from '../components/reports/BudgetProgress'
+import CategoryComparison from '../components/reports/CategoryComparison'
+import PeriodNavigator from '../components/reports/PeriodNavigator'
+import ReportHighlights from '../components/reports/ReportHighlights'
 import { useAuth } from '../context/AuthContext'
-import type { LayoutContext } from '../types/transaction'
 import type { DailyReport, MonthlyReport, WeeklyReport } from '../types/reports'
+import type { LayoutContext } from '../types/transaction'
 import { formatAmount } from '../utils/format'
+import {
+  currentPeriodValue,
+  endOfWeek,
+  isCurrentPeriod,
+  startOfWeek,
+  todayKey,
+  type ReportPeriod,
+} from '../utils/period'
 
-type Tab = 'daily' | 'weekly' | 'monthly'
+type ReportData = DailyReport | WeeklyReport | MonthlyReport
 
-const todayValue = () => {
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
-  return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' })
-    .format(new Date()).replace(/\//g, '-')
+const isReportPeriod = (value: string | null): value is ReportPeriod =>
+  value === 'daily' || value === 'weekly' || value === 'monthly'
+
+const pad = (value: number) => String(value).padStart(2, '0')
+
+const dayName = (date: string) => {
+  const parsed = new Date(`${date}T12:00:00Z`)
+  return parsed.toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' })
 }
-const addDays = (date: string, amount: number) => {
-  const d = new Date(`${date}T12:00:00`)
-  d.setDate(d.getDate() + amount)
-  return d.toISOString().slice(0, 10)
+
+const monthDayLabel = (date: string) =>
+  new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  })
+
+const timezoneLabel = (timezone: string) => {
+  const city = timezone.split('/').at(-1)?.replace(/_/g, ' ')
+  return `${city || timezone} time`
 }
-const hourLabel = (hour: number) => {
-  if (hour === 0) return '12:00 AM'
-  if (hour === 12) return '12:00 PM'
-  return `${hour > 12 ? hour - 12 : hour}:00 ${hour >= 12 ? 'PM' : 'AM'}`
+
+function SkeletonBlock({ className }: { className: string }) {
+  return <div className={`animate-pulse rounded-xl bg-slate-100 ${className}`} />
+}
+
+function ReportSkeleton({ monthly }: { monthly: boolean }) {
+  return (
+    <div className="space-y-5">
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        {Array.from({ length: 5 }, (_, index) => <SkeletonBlock key={index} className="h-28" />)}
+      </section>
+      <section className="grid gap-5 lg:grid-cols-5">
+        <SkeletonBlock className="h-[360px] lg:col-span-3" />
+        <SkeletonBlock className="h-[360px] lg:col-span-2" />
+      </section>
+      <section className="grid gap-5 lg:grid-cols-3">
+        <SkeletonBlock className="h-[340px]" />
+        <SkeletonBlock className="h-[340px] lg:col-span-2" />
+      </section>
+      {monthly && <SkeletonBlock className="h-64" />}
+    </div>
+  )
 }
 
 export default function Reports() {
   const { user } = useAuth()
   const { refreshKey } = useOutletContext<LayoutContext>()
   const [params, setParams] = useSearchParams()
-  const tab = (params.get('tab') as Tab) || 'daily'
-  const today = todayValue()
-  const [period, setPeriod] = useState(
-    tab === 'monthly'
-      ? params.get('month') || params.get('date')?.slice(0, 7) || currentMonthValue()
-      : params.get('date') || today,
-  )
-  const [daily, setDaily] = useState<DailyReport | null>(null)
-  const [weekly, setWeekly] = useState<WeeklyReport | null>(null)
-  const [monthly, setMonthly] = useState<MonthlyReport | null>(null)
+  const tab = isReportPeriod(params.get('tab')) ? params.get('tab') as ReportPeriod : 'daily'
+  const today = todayKey()
+  const period = tab === 'monthly'
+    ? params.get('month') ?? params.get('date')?.slice(0, 7) ?? currentPeriodValue('monthly')
+    : params.get('date') ?? today
+  const reportKey = `${tab}:${period}`
+  const [reportState, setReportState] = useState<{ key: string; data: ReportData } | null>(null)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const [loadError, setLoadError] = useState('')
+  const [exportError, setExportError] = useState('')
+  const [retryKey, setRetryKey] = useState(0)
+  const [exporting, setExporting] = useState(false)
   const currency = user?.currency ?? 'ETB'
-
-  useEffect(() => {
-    const nextTab = (params.get('tab') as Tab) || 'daily'
-    setPeriod(nextTab === 'monthly'
-      ? params.get('month') || params.get('date')?.slice(0, 7) || currentMonthValue()
-      : params.get('date') || today)
-  }, [params, today])
+  const report = reportState?.key === reportKey ? reportState.data : null
+  const current = isCurrentPeriod(tab, period)
 
   useEffect(() => {
     let active = true
     setLoading(true)
-    setError('')
+    setLoadError('')
+    setReportState(null)
     const request = tab === 'daily'
       ? getDailyReport(period)
       : tab === 'weekly'
         ? getWeeklyReport(period)
         : getMonthlyReport(period)
-    Promise.resolve(request)
+    request
       .then((data) => {
-        if (!active) return
-        if (tab === 'daily') setDaily(data as DailyReport)
-        if (tab === 'weekly') setWeekly(data as WeeklyReport)
-        if (tab === 'monthly') setMonthly(data as MonthlyReport)
+        if (active) setReportState({ key: reportKey, data })
       })
-      .catch((err) => active && setError(getErrorMessage(err)))
-      .finally(() => active && setLoading(false))
+      .catch((error: unknown) => {
+        if (active) setLoadError(getErrorMessage(error))
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
     return () => { active = false }
-  }, [tab, period, refreshKey])
+  }, [tab, period, reportKey, refreshKey, retryKey])
 
-  const setTab = (next: Tab) => {
-    const nextPeriod = next === 'monthly' ? period.slice(0, 7) || currentMonthValue() : period.length > 10 ? today : period
-    setPeriod(nextPeriod)
-    setParams(next === 'monthly'
-      ? { tab: next, month: nextPeriod }
-      : { tab: next, date: nextPeriod }, { replace: true })
+  const updatePeriod = (next: string) => {
+    setParams(
+      tab === 'monthly'
+        ? { tab, month: next }
+        : { tab, date: next },
+      { replace: true },
+    )
   }
 
-  const changePeriod = (next: string) => {
-    setPeriod(next)
-    setParams(tab === 'monthly' ? { tab, month: next } : { tab, date: next }, { replace: true })
+  const selectTab = (nextTab: ReportPeriod) => {
+    let nextPeriod: string
+    if (nextTab === 'monthly') {
+      nextPeriod = tab === 'monthly' ? period : period.slice(0, 7)
+    } else if (tab === 'monthly') {
+      nextPeriod = period === currentPeriodValue('monthly') ? today : `${period}-01`
+    } else {
+      nextPeriod = period
+    }
+    setParams(
+      nextTab === 'monthly'
+        ? { tab: nextTab, month: nextPeriod }
+        : { tab: nextTab, date: nextPeriod },
+      { replace: true },
+    )
   }
 
-  const future = tab === 'daily' ? period >= today : tab === 'weekly' ? addDays(period, 7) > today : period >= today.slice(0, 7)
-  const navLabel = tab === 'daily'
-    ? new Date(`${period}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
-    : tab === 'weekly' && weekly
-      ? `${new Date(`${weekly.start}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} - ${new Date(`${weekly.end}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`
-      : monthLabel(period)
+  const handleExport = async () => {
+    setExportError('')
+    setExporting(true)
+    try {
+      const blob = await exportReport(tab, period)
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      const periodKey = tab === 'weekly'
+        ? `${startOfWeek(period)}-${endOfWeek(period)}`
+        : period
+      link.href = url
+      link.download = `fintrack-report-${tab}-${periodKey}.csv`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 0)
+    } catch (error) {
+      setExportError(getErrorMessage(error))
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  const activeRetry = exportError
+    ? () => void handleExport()
+    : () => setRetryKey((key) => key + 1)
+
+  const reportTimezone = report?.timezone
+  const chartSubtitle = reportTimezone ? `· ${timezoneLabel(reportTimezone)}` : ''
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-sidebar">Reports</h1>
-        <div className="inline-flex rounded-xl border border-border bg-card p-1">
-          {(['daily', 'weekly', 'monthly'] as Tab[]).map((item) => (
-            <button key={item} type="button" onClick={() => setTab(item)} className={`rounded-lg px-4 py-2 text-sm font-medium capitalize ${tab === item ? 'bg-primary text-white' : 'text-muted-foreground hover:text-foreground'}`}>
-              {item}
+      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-2xl font-semibold text-sidebar">Reports</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Turn everyday money moves into meaningful insights.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void handleExport()}
+          disabled={exporting || loading || !report}
+          className="inline-flex h-10 items-center justify-center gap-2 self-start rounded-xl border border-border bg-card px-4 text-sm font-semibold text-foreground shadow-sm hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-50 sm:self-auto"
+        >
+          <Download size={16} />
+          {exporting ? 'Exporting...' : 'Export'}
+        </button>
+      </header>
+
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div role="tablist" aria-label="Report period" className="grid grid-cols-3 rounded-xl border border-border bg-card p-1 sm:inline-flex">
+          {(['daily', 'weekly', 'monthly'] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={tab === value}
+              onClick={() => selectTab(value)}
+              className={`rounded-lg px-4 py-2 text-sm font-medium capitalize transition-colors ${
+                tab === value
+                  ? 'bg-emerald-100 text-emerald-700'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {value}
             </button>
           ))}
         </div>
+        <PeriodNavigator period={tab} value={period} onChange={updatePeriod} />
       </div>
 
-      <section className="flex items-center justify-between rounded-2xl border border-border bg-card px-3 py-2 shadow-sm">
-        <button type="button" onClick={() => tab === 'monthly' ? changePeriod(addMonth(period, -1)) : changePeriod(addDays(period, tab === 'daily' ? -1 : -7))} className="rounded-lg p-2 text-muted-foreground hover:bg-muted">
-          <ChevronLeft size={18} />
-        </button>
-        {tab === 'monthly'
-          ? <MonthPicker value={period} onChange={changePeriod} />
-          : <p className="text-sm font-semibold text-foreground">{navLabel}</p>}
-        <button type="button" disabled={future} onClick={() => tab === 'monthly' ? changePeriod(addMonth(period, 1)) : changePeriod(addDays(period, tab === 'daily' ? 1 : 7))} className="rounded-lg p-2 text-muted-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40">
-          <ChevronRight size={18} />
-        </button>
-      </section>
+      {(loadError || exportError) && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-expense">
+          <span>{loadError || exportError}</span>
+          <button type="button" onClick={activeRetry} className="rounded-lg bg-white px-3 py-1.5 font-semibold text-red-700 shadow-sm hover:bg-red-100">
+            Retry
+          </button>
+        </div>
+      )}
 
-      {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-expense">{error}</div>}
-
-      {tab === 'daily' && <DailyView data={daily} loading={loading} currency={currency} />}
-      {tab === 'weekly' && <WeeklyView data={weekly} loading={loading} currency={currency} />}
-      {tab === 'monthly' && <MonthlyView data={monthly} loading={loading} currency={currency} />}
+      {loading || !report ? (
+        <ReportSkeleton monthly={tab === 'monthly'} />
+      ) : (
+        <ReportDashboard
+          period={tab}
+          current={current}
+          data={report}
+          currency={currency}
+          chartSubtitle={chartSubtitle}
+        />
+      )}
     </div>
   )
 }
 
-const addMonth = (month: string, amount: number) => {
-  const [y, m] = month.split('-').map(Number)
-  const d = new Date(Date.UTC(y, m - 1 + amount, 1))
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`
-}
+function ReportDashboard({
+  period,
+  current,
+  data,
+  currency,
+  chartSubtitle,
+}: {
+  period: ReportPeriod
+  current: boolean
+  data: ReportData
+  currency: string
+  chartSubtitle: string
+}) {
+  const totals = data.totals
+  const income = totals.income
+  const spent = totals.expenses
+  const net = period === 'monthly'
+    ? (data as MonthlyReport).totals.balance
+    : (data as DailyReport | WeeklyReport).totals.net
+  const count = data.transactionCount
+  const topCategory = data.highestSpendingCategory
+  const periodName = period === 'daily' ? (current ? 'today' : 'that day')
+    : period === 'weekly' ? (current ? 'this week' : 'that week')
+      : (current ? 'this month' : 'that month')
 
-function SkeletonGrid() {
-  return <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{[0,1,2,3].map((i) => <div key={i} className="h-32 animate-pulse rounded-2xl bg-slate-100" />)}</div>
-}
+  const dailyLine: SpendingPoint[] = period === 'daily'
+    ? (data as DailyReport).incomeExpenseByHour.map((point) => ({
+        label: `${point.hour}:00`,
+        value: point.expenses,
+        income: point.income,
+        tooltipLabel: `${pad(point.hour)}:00 - ${pad((point.hour + 1) % 24)}:00`,
+      }))
+    : []
+  const weeklyLine: SpendingPoint[] = period === 'weekly'
+    ? (data as WeeklyReport).daily.map((point) => ({
+        label: `${dayName(point.date)} ${Number(point.date.slice(-2))}`,
+        value: point.expenses,
+        income: point.income,
+        tooltipLabel: new Date(`${point.date}T12:00:00Z`).toLocaleDateString(undefined, {
+          weekday: 'short',
+          day: 'numeric',
+          month: 'short',
+          timeZone: 'UTC',
+        }),
+      }))
+    : []
+  const monthlyData = period === 'monthly' ? data as MonthlyReport : null
+  const monthlyLine: SpendingPoint[] = monthlyData
+    ? monthlyData.weeks.map((week) => ({
+        label: `Wk ${week.week}`,
+        value: week.expenses,
+        income: week.income,
+        tooltipLabel: `Week ${week.week} · ${monthDayLabel(week.start)}–${monthDayLabel(week.end)} · ${formatAmount(week.expenses, currency, { fixedDecimals: true })}`,
+      }))
+    : []
 
-function DailyView({ data, loading, currency }: { data: DailyReport | null; loading: boolean; currency: string }) {
-  if (loading && !data) return <SkeletonGrid />
-  if (!data) return null
-  const periodShare = (amount: number) => data.totals.expenses ? Math.round(amount / data.totals.expenses * 100) : 0
+  let spendingTitle: string
+  let spendingSubtitle: string
+  let spendingPoints: SpendingPoint[]
+  let barTitle: string
+  let barSubtitle: string
+  let barData: IncomeExpenseBarPoint[]
+
+  if (period === 'daily') {
+    const daily = data as DailyReport
+    spendingTitle = 'Income vs spending by hour'
+    spendingSubtitle = `Hourly income and spending ${chartSubtitle}`
+    spendingPoints = dailyLine
+    barTitle = 'Income vs expenses'
+    barSubtitle = 'Full day total'
+    barData = [{
+      label: 'Total',
+      income: daily.totals.income,
+      expenses: daily.totals.expenses,
+    }]
+  } else if (period === 'weekly') {
+    const weekly = data as WeeklyReport
+    spendingTitle = 'Income vs spending by day'
+    spendingSubtitle = `Daily income and spending ${chartSubtitle}`
+    spendingPoints = weeklyLine
+    barTitle = 'Income vs expenses'
+    barSubtitle = 'Full week total'
+    barData = [{
+      label: 'Total',
+      income: weekly.totals.income,
+      expenses: weekly.totals.expenses,
+    }]
+  } else {
+    const monthly = data as MonthlyReport
+    spendingTitle = 'Income vs spending by week'
+    spendingSubtitle = `Weekly income and spending ${chartSubtitle}`
+    spendingPoints = monthlyLine
+    barTitle = 'Income vs expenses'
+    barSubtitle = 'Full month total'
+    barData = [{
+      label: 'Total',
+      income: monthly.totals.income,
+      expenses: monthly.totals.expenses,
+    }]
+  }
+
+  const netTone = net >= 0 ? 'border-emerald-100 bg-emerald-50' : 'border-red-100 bg-red-50'
+  const netColor = net >= 0 ? 'text-emerald-700' : 'text-red-600'
+
   return (
-    <>
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Summary title="Total spent" value={formatAmount(data.totals.expenses, currency)} />
-        <Summary title="Total income" value={formatAmount(data.totals.income, currency)} />
-        <Summary title="Transactions" value={String(data.transactionCount)} />
-        <Summary title="Highest spending hour" value={data.highestSpendingHour ? hourLabel(data.highestSpendingHour.hour) : 'No spending'} />
-      </section>
-      <section className="grid gap-5 lg:grid-cols-3">
-        <article className="rounded-2xl border border-border bg-card p-5 shadow-sm lg:col-span-2">
-          <h2 className="font-semibold">Spending by hour</h2>
-          {data.totals.expenses > 0 ? <HourlyChart data={data.hourly} peakHour={data.highestSpendingHour?.hour ?? null} currency={currency} /> : <div className="flex h-[280px] items-center justify-center text-sm text-muted-foreground">No spending on this day.</div>}
+    <div className="space-y-5">
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <StatCard label={`Income ${periodName}`} value={formatAmount(income, currency, { fixedDecimals: true })} color="text-emerald-700" />
+        <StatCard label={`Spent ${periodName}`} value={formatAmount(spent, currency, { fixedDecimals: true })} color="text-foreground" />
+        <StatCard label="Net" value={formatAmount(net, currency, { fixedDecimals: true })} color={netColor} className={netTone} />
+        <StatCard label="Transactions" value={String(count)} color="text-foreground" />
+        <article className="min-h-28 rounded-2xl border border-border bg-card p-4 shadow-sm">
+          <p className="text-xs font-medium text-muted-foreground">Highest spending category</p>
+          <p className="mt-2 truncate text-lg font-bold text-foreground">{topCategory?.name ?? '-'}</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {topCategory ? formatAmount(topCategory.total, currency, { fixedDecimals: true }) : 'No spending in this period.'}
+          </p>
         </article>
-        <article className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-          <h2 className="font-semibold">Time of day</h2>
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            {Object.entries(data.periods).map(([name, amount]) => <div key={name} className="rounded-xl bg-background p-3"><p className="text-xs capitalize text-muted-foreground">{name}</p><p className="mt-1 font-bold">{formatAmount(amount, currency)}</p><p className="text-[11px] text-muted-foreground">{periodShare(amount)}%</p></div>)}
+      </section>
+
+      <section className="grid gap-5 lg:grid-cols-5">
+        <article className="rounded-2xl border border-border bg-card p-5 shadow-sm lg:col-span-3">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-foreground">{spendingTitle}</h2>
+              <p className="mt-1 text-xs text-muted-foreground">{spendingSubtitle}</p>
+            </div>
+            <span className="flex size-8 items-center justify-center rounded-lg bg-emerald-50 text-primary"><LineChartIcon size={16} /></span>
           </div>
+          {spent > 0 || income > 0
+            ? <SpendingLineChart data={spendingPoints} currency={currency} period={period} />
+            : <div className="flex h-[260px] items-center justify-center text-sm text-muted-foreground">No spending in this period.</div>}
         </article>
-      </section>
-      <section className="grid gap-5 lg:grid-cols-3">
-        <article className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-          <h2 className="font-semibold">Highlights</h2>
-          <div className="mt-4 space-y-3 text-sm">
-            <div><p className="text-xs text-muted-foreground">Top category</p><p className="mt-1 font-medium">{data.highestSpendingCategory ? `${data.highestSpendingCategory.name} · ${formatAmount(data.highestSpendingCategory.total, currency)}` : 'No spending on this day.'}</p></div>
-            <div><p className="text-xs text-muted-foreground">Most expensive transaction</p><p className="mt-1 font-medium">{data.mostExpensiveTransaction ? `${data.mostExpensiveTransaction.description} · ${formatAmount(data.mostExpensiveTransaction.amount, currency)}` : 'No transactions.'}</p></div>
+        <article className="rounded-2xl border border-border bg-card p-5 shadow-sm lg:col-span-2">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-foreground">{barTitle}</h2>
+              <p className="mt-1 text-xs text-muted-foreground">{barSubtitle}</p>
+            </div>
+            <span className="flex size-8 items-center justify-center rounded-lg bg-emerald-50 text-primary"><BrainCircuit size={16} /></span>
           </div>
-        </article>
-        <article className="rounded-2xl border border-border bg-card p-5 shadow-sm lg:col-span-2">
-          <h2 className="font-semibold">Category breakdown</h2>
-          <SpendingDonut categories={data.categories} total={data.totals.expenses} currency={currency} />
-          <Link to={`/transactions?from=${data.date}&to=${data.date}`} className="mt-4 inline-block text-sm font-semibold text-primary">View transactions →</Link>
+          {barData.some((item) => item.income > 0 || item.expenses > 0)
+            ? <IncomeExpenseBars data={barData} currency={currency} />
+            : <div className="flex h-[280px] items-center justify-center text-sm text-muted-foreground">No activity in this period.</div>}
         </article>
       </section>
-    </>
+
+      <section className="grid items-start gap-5 lg:grid-cols-3">
+        <ReportHighlights period={period} data={data} currency={currency} />
+        <div className="lg:col-span-2">
+          <CategoryComparison categories={data.categories} total={spent} currency={currency} />
+        </div>
+      </section>
+
+      {period === 'monthly' && monthlyData && (
+        <BudgetProgress data={monthlyData.budgetPerformance} currency={currency} />
+      )}
+    </div>
   )
 }
 
-function ChangeChip({ value, inverseRed = false }: { value: number | null; inverseRed?: boolean }) {
-  if (value === null) return null
-  const good = inverseRed ? value <= 0 : value >= 0
-  return <span className={`ml-2 rounded-full px-2 py-1 text-[10px] font-semibold ${good ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>{value >= 0 ? '▲' : '▼'} {Math.abs(value)}%</span>
-}
-
-function WeeklyView({ data, loading, currency }: { data: WeeklyReport | null; loading: boolean; currency: string }) {
-  if (loading && !data) return <SkeletonGrid />
-  if (!data) return null
+function StatCard({
+  label,
+  value,
+  color,
+  className = '',
+}: {
+  label: string
+  value: string
+  color: string
+  className?: string
+}) {
   return (
-    <>
-      <section className="grid gap-4 sm:grid-cols-3">
-        <Summary title="Expenses" value={formatAmount(data.totals.expenses, currency)} chip={<ChangeChip value={data.change.expenses} inverseRed />} />
-        <Summary title="Income" value={formatAmount(data.totals.income, currency)} chip={<ChangeChip value={data.change.income} />} />
-        <Summary title="Net" value={formatAmount(data.totals.net, currency)} />
-      </section>
-      <section className="grid gap-5 lg:grid-cols-3">
-        <article className="rounded-2xl border border-border bg-card p-5 shadow-sm lg:col-span-2">
-          <h2 className="font-semibold">Income & expenses</h2>
-          {data.totals.income || data.totals.expenses ? <IncomeExpenseBars data={data.daily} currency={currency} /> : <div className="flex h-[280px] items-center justify-center text-sm text-muted-foreground">No transactions this week.</div>}
-          {data.mostExpensiveDay && <p className="text-xs text-muted-foreground">Most expensive day: {new Date(`${data.mostExpensiveDay.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long' })} - {formatAmount(data.mostExpensiveDay.total, currency)}</p>}
-        </article>
-        <article className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-          <h2 className="font-semibold">Category breakdown</h2>
-          <SpendingDonut categories={data.categories} total={data.totals.expenses} currency={currency} />
-          <Link to={`/transactions?from=${data.start}&to=${data.end}`} className="mt-4 inline-block text-sm font-semibold text-primary">View transactions →</Link>
-        </article>
-      </section>
-    </>
+    <article className={`min-h-28 rounded-2xl border border-border bg-card p-4 shadow-sm ${className}`}>
+      <p className="text-xs font-medium text-muted-foreground">{label}</p>
+      <p className={`mt-3 break-words text-lg font-bold tracking-tight ${color}`}>{value}</p>
+    </article>
   )
-}
-
-function MonthlyView({ data, loading, currency }: { data: MonthlyReport | null; loading: boolean; currency: string }) {
-  if (loading && !data) return <SkeletonGrid />
-  if (!data) return null
-  return (
-    <>
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Summary title="Income" value={formatAmount(data.totals.income, currency)} chip={<ChangeChip value={data.change.income} />} />
-        <Summary title="Expenses" value={formatAmount(data.totals.expenses, currency)} chip={<ChangeChip value={data.change.expenses} inverseRed />} />
-        <Summary title="Remaining balance" value={formatAmount(data.totals.balance, currency)} />
-        <Summary title="Saved this month" value={formatAmount(data.savings.contributed, currency)} />
-      </section>
-      <section className="grid gap-5 lg:grid-cols-3">
-        <article className="rounded-2xl border border-border bg-card p-5 shadow-sm lg:col-span-2">
-          <h2 className="font-semibold">Daily trend</h2>
-          {data.totals.income || data.totals.expenses ? <CashFlowChart data={data.daily} currency={currency} /> : <div className="flex h-[260px] items-center justify-center text-sm text-muted-foreground">No activity this month.</div>}
-        </article>
-        <article className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-          <div className="flex items-center justify-between"><h2 className="font-semibold">Budget performance</h2><Link to="/budgets" className="text-xs font-semibold text-primary">Manage budgets</Link></div>
-          {data.budgetPerformance.items.length === 0 ? <p className="mt-5 text-sm text-muted-foreground">No budgets for this month.</p> : <div className="mt-4 space-y-4">{data.budgetPerformance.items.map((item) => (
-            <div key={item.categoryName}><div className="flex justify-between text-xs"><span>{item.categoryName}</span><span>{formatAmount(item.spent, currency)} / {formatAmount(item.amount, currency)}</span></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100"><div className={`h-full rounded-full ${item.status === 'exceeded' ? 'bg-red-500' : item.status === 'warning' ? 'bg-amber-500' : 'bg-primary'}`} style={{ width: `${Math.min(item.percent, 100)}%` }} /></div></div>
-          ))}</div>}
-        </article>
-      </section>
-      <section className="grid gap-5 lg:grid-cols-3">
-        <article className="rounded-2xl border border-border bg-card p-5 shadow-sm lg:col-span-2">
-          <h2 className="font-semibold">6-month history</h2>
-          <MonthlyHistoryChart data={data.history} currency={currency} />
-        </article>
-        <article className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-          <h2 className="font-semibold">Category breakdown</h2>
-          <SpendingDonut categories={data.categories} total={data.totals.expenses} currency={currency} />
-        </article>
-      </section>
-    </>
-  )
-}
-
-function Summary({ title, value, chip }: { title: string; value: string; chip?: ReactNode }) {
-  return <article className="min-h-[110px] rounded-2xl border border-border bg-card p-5 shadow-sm"><p className="text-xs text-muted-foreground">{title}</p><div className="mt-3 flex items-center text-xl font-bold text-foreground">{value}{chip}</div></article>
 }
