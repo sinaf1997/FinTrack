@@ -1,8 +1,15 @@
 export const formatMoney = (amount: number, currency: string) =>
   new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount)
 
-export const formatAmount = (amount: number, currency: string) =>
-  `${new Intl.NumberFormat(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(amount)} ${currency}`
+export const formatAmount = (
+  amount: number,
+  currency: string,
+  options: { fixedDecimals?: boolean } = {},
+) =>
+  `${new Intl.NumberFormat(undefined, {
+    minimumFractionDigits: options.fixedDecimals ? 2 : 0,
+    maximumFractionDigits: 2,
+  }).format(amount)} ${currency}`
 
 export const formatCompact = (amount: number) =>
   new Intl.NumberFormat(undefined, {
@@ -15,6 +22,14 @@ export const formatCompact = (amount: number) =>
 
 export const formatDateTime = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+
+export const formatDateParts = (iso: string) => {
+  const date = new Date(iso)
+  return {
+    date: date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }),
+    time: date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }),
+  }
+}
 
 const pad = (n: number) => String(n).padStart(2, '0')
 

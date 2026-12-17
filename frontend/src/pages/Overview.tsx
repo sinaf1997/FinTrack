@@ -1,6 +1,7 @@
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  BrainCircuit,
   Lightbulb,
   Plus,
   ShieldCheck,
@@ -18,6 +19,12 @@ import { useAuth } from '../context/AuthContext'
 import type { AnalyticsOverview } from '../types/analytics'
 import type { LayoutContext } from '../types/transaction'
 import { formatAmount } from '../utils/format'
+import { getBudgets } from '../api/budgets'
+import { listTransactions } from '../api/transactions'
+import type { Budget } from '../types/budget'
+import type { Transaction } from '../types/transaction'
+import RecentTransactionsCard from '../components/dashboard/RecentTransactionsCard'
+import MonthlyBudgetsCard from '../components/dashboard/MonthlyBudgetsCard'
 
 const greetingForHour = (hour: number) => {
   if (hour < 12) return 'Good morning'
@@ -37,6 +44,10 @@ export default function Overview() {
   const [data, setData] = useState<AnalyticsOverview | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
+  const [budgets, setBudgets] = useState<Budget[]>([])
+  const [recent, setRecent] = useState<Transaction[]>([])
+  const [activityLoading, setActivityLoading] = useState(true)
   const currency = user?.currency ?? 'ETB'
   const firstName = user?.name.trim().split(/\s+/)[0] ?? 'there'
   const greeting = greetingForHour(new Date().getHours())
@@ -60,7 +71,25 @@ export default function Overview() {
     return () => {
       active = false
     }
-  }, [month, refreshKey])
+  }, [month, refreshKey, reloadKey])
+
+  useEffect(() => {
+    let active = true
+    setActivityLoading(true)
+    Promise.all([
+      getBudgets(month),
+      listTransactions({ limit: 5, page: 1 }),
+    ]).then(([budgetData, transactionsData]) => {
+      if (!active) return
+      setBudgets(budgetData.items)
+      setRecent(transactionsData.items)
+    }).catch((requestError: unknown) => {
+      if (active) setError(getErrorMessage(requestError))
+    }).finally(() => {
+      if (active) setActivityLoading(false)
+    })
+    return () => { active = false }
+  }, [month, refreshKey, reloadKey])
 
   const isEmpty = data
     ? data.totals.income === 0 && data.totals.expenses === 0
@@ -226,6 +255,39 @@ export default function Overview() {
             </span>
           </div>
         </article>
+      </section>
+      <section className="grid items-stretch gap-5 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <RecentTransactionsCard
+            items={recent}
+            currency={currency}
+            loading={activityLoading}
+            openQuickAdd={openQuickAdd}
+            onChanged={() => setReloadKey((key) => key + 1)}
+          />
+        </div>
+        <MonthlyBudgetsCard budgets={budgets} currency={currency} loading={activityLoading} />
+      </section>
+
+      <section className="flex flex-col gap-4 rounded-2xl border border-emerald-100 bg-emerald-50 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <div className="flex items-start gap-4">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-primary">
+            <BrainCircuit size={22} />
+          </span>
+          <div>
+            <p className="text-[10px] font-bold tracking-[0.14em] text-emerald-700">A LITTLE INSIGHT, A BIG DIFFERENCE</p>
+            <h2 className="mt-1 text-base font-semibold text-foreground">Your money has a story. Let&apos;s understand it.</h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Ask your AI assistant about spending habits, savings, and smarter money decisions.
+            </p>
+          </div>
+        </div>
+        <Link
+          to="/assistant"
+          className="inline-flex shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-white px-4 py-2.5 text-sm font-semibold text-foreground shadow-sm hover:border-emerald-300 hover:text-primary"
+        >
+          Let&apos;s talk money ↗
+        </Link>
       </section>
     </div>
   )

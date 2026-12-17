@@ -61,6 +61,13 @@ export default function AppLayout() {
           <Topbar onToggleSidebar={toggleSidebar} refreshKey={refreshKey} />
           <main className="mx-auto w-full max-w-7xl p-4 sm:p-6">
             <Outlet context={{ refreshKey, openQuickAdd }} />
+            <footer className="mt-8 flex flex-col gap-2 border-t border-border py-4 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+              <span>Made for a healthier financial future.</span>
+              <span className="inline-flex items-center gap-2">
+                <i className="size-2 rounded-full bg-primary" />
+                Your finances, in your control
+              </span>
+            </footer>
           </main>
         </div>
       </div>

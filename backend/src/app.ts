@@ -12,12 +12,14 @@ import budgetsRoutes from './routes/budgets.routes';
 import categoriesRoutes from './routes/categories.routes';
 import savingsRoutes from './routes/savings.routes';
 import transactionsRoutes from './routes/transactions.routes';
+import reportsRoutes from './routes/reports.routes';
+import importRoutes from './routes/import.routes';
 
 const app = express();
 
 app.use(helmet());
 app.use(cors({ origin: CLIENT_URL }));
-app.use(express.json());
+app.use(express.json({ limit: '2mb' }));
 
 app.use('/api/auth', authRoutes);
 app.use('/api/users', usersRoutes);
@@ -27,6 +29,8 @@ app.use('/api/transactions', transactionsRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/budgets', budgetsRoutes);
 app.use('/api/savings', savingsRoutes);
+app.use('/api/reports', reportsRoutes);
+app.use('/api/import', importRoutes);
 
 app.get('/api/health', async (_request, response, next) => {
   try {

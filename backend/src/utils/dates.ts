@@ -62,5 +62,41 @@ export const monthBounds = (month: string, timeZone: string) => {
   };
 };
 
+export const dayBounds = (date: string, timeZone: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    throw new Error('Date must be YYYY-MM-DD');
+  }
+  const [year, month, day] = date.split('-').map(Number);
+  const next = new Date(Date.UTC(year, month - 1, day + 1));
+  const nextDate = `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, '0')}-${String(next.getUTCDate()).padStart(2, '0')}`;
+  return {
+    start: localMidnightToUtc(date, timeZone),
+    end: localMidnightToUtc(nextDate, timeZone),
+  };
+};
+
+export const weekBounds = (date: string, timeZone: string) => {
+  const [year, month, day] = date.split('-').map(Number);
+  const local = new Date(Date.UTC(year, month - 1, day));
+  const mondayOffset = (local.getUTCDay() + 6) % 7;
+  const monday = new Date(local);
+  monday.setUTCDate(local.getUTCDate() - mondayOffset);
+  const sunday = new Date(monday);
+  sunday.setUTCDate(monday.getUTCDate() + 6);
+  const format = (value: Date) =>
+    `${value.getUTCFullYear()}-${String(value.getUTCMonth() + 1).padStart(2, '0')}-${String(value.getUTCDate()).padStart(2, '0')}`;
+  const startDate = format(monday);
+  const endDate = format(sunday);
+  const start = localMidnightToUtc(startDate, timeZone);
+  const following = new Date(sunday);
+  following.setUTCDate(sunday.getUTCDate() + 1);
+  return {
+    start,
+    end: localMidnightToUtc(format(following), timeZone),
+    startDate,
+    endDate,
+  };
+};
+
 export const currentMonthInTimezone = (timeZone: string): string =>
   dateInTimezone(new Date(), timeZone).slice(0, 7);

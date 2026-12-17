@@ -12,6 +12,8 @@ import Register from './pages/Register'
 import ResetPassword from './pages/ResetPassword'
 import Savings from './pages/Savings'
 import Transactions from './pages/Transactions'
+import Reports from './pages/Reports'
+import ImportTransactions from './pages/ImportTransactions'
 import { ProtectedRoute, PublicRoute } from './routes/ProtectedRoute'
 
 function App() {
@@ -34,7 +36,8 @@ function App() {
               <Route path="/profile" element={<Profile />} />
               <Route path="/budgets" element={<Budgets />} />
               <Route path="/savings" element={<Savings />} />
-              <Route path="/reports" element={<ComingSoon title="Reports" />} />
+              <Route path="/reports" element={<Reports />} />
+              <Route path="/import" element={<ImportTransactions />} />
               <Route path="/assistant" element={<ComingSoon title="AI Assistant" />} />
               <Route path="/help" element={<ComingSoon title="Help & resources" />} />
             </Route>
