@@ -143,6 +143,29 @@ http://localhost:4000
 
 ---
 
+## AI Service Setup
+
+The AI assistant runs as a separate FastAPI service. Starting the backend alone does not start it; keep this service running in another terminal or AI requests will fail with a connection-refused error.
+
+From the repository root, create its virtual environment and install dependencies:
+
+```bash
+python3 -m venv ai-service/.venv
+ai-service/.venv/bin/pip install -r ai-service/requirements.txt
+```
+
+Create `ai-service/.env` from `ai-service/.env.example` if it does not already exist. Set `GEMINI_API_KEY` there, and set `AI_INTERNAL_KEY` to the same private value configured in `backend/.env`.
+
+Start the AI service from the `backend` directory in a separate terminal:
+
+```bash
+npm run dev:ai
+```
+
+The AI service listens at `http://127.0.0.1:8001`, which is the backend's default `AI_SERVICE_URL`.
+
+---
+
 ## Frontend Setup
 
 ### 6. Open a New Terminal
@@ -175,18 +198,25 @@ http://localhost:5173
 
 ---
 
-## Running Both Applications
+## Running the Applications
 
-You need two separate terminals to run FinTrack locally.
+You need three separate terminals to run FinTrack locally: one for each backend service and one for the frontend.
 
-**Terminal 1 – Backend**
+**Terminal 1 – Backend API**
 
 ```bash
 cd FinTrack/backend
 npm run dev
 ```
 
-**Terminal 2 – Frontend**
+**Terminal 2 – AI service**
+
+```bash
+cd FinTrack/backend
+npm run dev:ai
+```
+
+**Terminal 3 – Frontend**
 
 ```bash
 cd FinTrack/frontend
@@ -264,6 +294,7 @@ FinTrack/
 | Missing dependencies | Run `npm install` |
 | Port already in use | Stop the application using that port or configure another port |
 | Frontend cannot reach backend | Check the backend URL and `CLIENT_URL` configuration |
+| AI service connection refused | Start the AI service with `cd backend && npm run dev:ai`; confirm `AI_SERVICE_URL` and matching `AI_INTERNAL_KEY` values |
 | Migration error | Inspect existing Supabase tables and migration history before retrying |
 
 ## Security Notes

@@ -14,6 +14,7 @@ import savingsRoutes from './routes/savings.routes';
 import transactionsRoutes from './routes/transactions.routes';
 import reportsRoutes from './routes/reports.routes';
 import importRoutes from './routes/import.routes';
+import aiRoutes from './modules/ai/ai.routes';
 
 const app = express();
 
@@ -22,6 +23,7 @@ app.use(cors({ origin: CLIENT_URL }));
 app.use(express.json({ limit: '2mb' }));
 
 app.use('/api/auth', authRoutes);
+app.use('/api/ai', aiRoutes);
 app.use('/api/users', usersRoutes);
 
 app.use('/api/categories', categoriesRoutes);

@@ -4,7 +4,7 @@ import type { z } from 'zod';
 type Source = 'body' | 'query' | 'params';
 
 export const validate =
-  (schema: z.ZodType, source: Source = 'body'): RequestHandler =>
+  (schema: z.ZodType, source: Source = 'body', errorCode?: string): RequestHandler =>
   (req, res, next) => {
     const input = source === 'body' ? (req.body ?? {}) : req[source];
     const result = schema.safeParse(input);
@@ -14,7 +14,11 @@ export const validate =
         field: issue.path.join('.'),
         message: issue.message,
       }));
-      res.status(400).json({ message: errors[0]?.message ?? 'Invalid request', errors });
+      res.status(400).json({
+        ...(errorCode ? { code: errorCode } : {}),
+        message: errors[0]?.message ?? 'Invalid request',
+        errors,
+      });
       return;
     }
 
