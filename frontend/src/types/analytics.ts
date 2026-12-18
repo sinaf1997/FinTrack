@@ -1,4 +1,5 @@
 export interface CashFlowDay {
+  date: string
   day: number
   income: number
   expenses: number

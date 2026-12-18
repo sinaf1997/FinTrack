@@ -23,6 +23,17 @@ export const formatCompact = (amount: number) =>
 export const formatDateTime = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
+export const formatDateLabel = (dateKey: string, format: 'short' | 'long') => {
+  const [year, month, day] = dateKey.split('-').map(Number)
+  const date = new Date(year, month - 1, day)
+  return date.toLocaleDateString(
+    'en-US',
+    format === 'short'
+      ? { month: 'short', day: 'numeric' }
+      : { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' },
+  )
+}
+
 export const formatDateParts = (iso: string) => {
   const date = new Date(iso)
   return {

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import * as analyticsController from '../controllers/analytics.controller';
 import { requireAuth } from '../middleware/auth';
 import { validate } from '../middleware/validate';
+import { isValidTimeZone } from '../utils/dates';
 
 const querySchema = z.object({
   month: z
@@ -11,14 +12,7 @@ const querySchema = z.object({
     .optional(),
   tz: z
     .string()
-    .refine((value) => {
-      try {
-        new Intl.DateTimeFormat(undefined, { timeZone: value });
-        return true;
-      } catch {
-        return false;
-      }
-    }, 'Invalid IANA timezone')
+    .refine(isValidTimeZone, 'Invalid IANA timezone')
     .default('Africa/Addis_Ababa'),
 });
 

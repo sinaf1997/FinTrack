@@ -45,9 +45,12 @@ export const getOverview = async (
         WHERE goals.user_id = ${userId}
       `),
       db.execute(sql`
-        WITH daily AS (
+        WITH calendar AS (
+          SELECT make_date(${year}, ${monthNumber}, series.day) AS date
+          FROM generate_series(1, ${daysInMonth}) AS series(day)
+        ), daily AS (
           SELECT
-            EXTRACT(DAY FROM (occurred_at AT TIME ZONE ${timeZone}))::int AS day,
+            (occurred_at AT TIME ZONE ${timeZone})::date AS date,
             COALESCE(SUM(amount) FILTER (WHERE type = 'income'), 0)::float8 AS income,
             COALESCE(SUM(amount) FILTER (WHERE type = 'expense'), 0)::float8 AS expenses
           FROM transactions
@@ -57,12 +60,13 @@ export const getOverview = async (
           GROUP BY 1
         )
         SELECT
-          calendar.day,
+          to_char(calendar.date, 'YYYY-MM-DD') AS date,
+          EXTRACT(DAY FROM calendar.date)::int AS day,
           COALESCE(daily.income, 0)::float8 AS income,
           COALESCE(daily.expenses, 0)::float8 AS expenses
-        FROM generate_series(1, ${daysInMonth}) AS calendar(day)
-        LEFT JOIN daily ON daily.day = calendar.day
-        ORDER BY calendar.day
+        FROM calendar
+        LEFT JOIN daily ON daily.date = calendar.date
+        ORDER BY calendar.date
       `),
       db.execute(sql`
         SELECT
@@ -103,6 +107,7 @@ export const getOverview = async (
       goalsCount: numberValue(savingsRow?.goalsCount),
     },
     cashFlow: cashFlowRows.map((row) => ({
+      date: String(row.date),
       day: Number(row.day),
       income: numberValue(row.income),
       expenses: numberValue(row.expenses),

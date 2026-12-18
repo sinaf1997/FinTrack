@@ -12,7 +12,7 @@ import ReportHighlights from '../components/reports/ReportHighlights'
 import { useAuth } from '../context/AuthContext'
 import type { DailyReport, MonthlyReport, WeeklyReport } from '../types/reports'
 import type { LayoutContext } from '../types/transaction'
-import { formatAmount } from '../utils/format'
+import { formatAmount, formatDateLabel } from '../utils/format'
 import {
   currentPeriodValue,
   endOfWeek,
@@ -28,18 +28,6 @@ const isReportPeriod = (value: string | null): value is ReportPeriod =>
   value === 'daily' || value === 'weekly' || value === 'monthly'
 
 const pad = (value: number) => String(value).padStart(2, '0')
-
-const dayName = (date: string) => {
-  const parsed = new Date(`${date}T12:00:00Z`)
-  return parsed.toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' })
-}
-
-const monthDayLabel = (date: string) =>
-  new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, {
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'UTC',
-  })
 
 const timezoneLabel = (timezone: string) => {
   const city = timezone.split('/').at(-1)?.replace(/_/g, ' ')
@@ -269,15 +257,10 @@ function ReportDashboard({
     : []
   const weeklyLine: SpendingPoint[] = period === 'weekly'
     ? (data as WeeklyReport).daily.map((point) => ({
-        label: `${dayName(point.date)} ${Number(point.date.slice(-2))}`,
+        label: formatDateLabel(point.date, 'short'),
         value: point.expenses,
         income: point.income,
-        tooltipLabel: new Date(`${point.date}T12:00:00Z`).toLocaleDateString(undefined, {
-          weekday: 'short',
-          day: 'numeric',
-          month: 'short',
-          timeZone: 'UTC',
-        }),
+        tooltipLabel: formatDateLabel(point.date, 'long'),
       }))
     : []
   const monthlyData = period === 'monthly' ? data as MonthlyReport : null
@@ -286,7 +269,7 @@ function ReportDashboard({
         label: `Wk ${week.week}`,
         value: week.expenses,
         income: week.income,
-        tooltipLabel: `Week ${week.week} · ${monthDayLabel(week.start)}–${monthDayLabel(week.end)} · ${formatAmount(week.expenses, currency, { fixedDecimals: true })}`,
+        tooltipLabel: `Week ${week.week} · ${formatDateLabel(week.start, 'short')}–${formatDateLabel(week.end, 'short')} · ${formatAmount(week.expenses, currency, { fixedDecimals: true })}`,
       }))
     : []
 

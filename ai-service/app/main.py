@@ -134,11 +134,44 @@ class SavingsProgress(BaseModel):
     goals_truncated: bool = False
 
 
+class DailyBreakdownEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    weekday: str = Field(max_length=12)
+    income: FiniteFloat = Field(ge=0)
+    expenses: FiniteFloat = Field(ge=0)
+    transaction_count: int = Field(ge=0)
+
+
+class HighestSpendingDay(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    weekday: str = Field(max_length=12)
+    amount: FiniteFloat = Field(ge=0)
+
+
+class RecentTransaction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    time: str = Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+    weekday: str = Field(max_length=12)
+    type: Literal["income", "expense"]
+    category: str = Field(min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=60)
+    amount: FiniteFloat = Field(ge=0)
+
+
 class FinancialSummary(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     period: str = Field(min_length=1, max_length=80)
     timezone: str | None = Field(default=None, max_length=100)
+    current_date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    period_start: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    period_end: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     currency: Literal["ETB", "USD", "EUR", "GBP"]
     transaction_count: int | None = Field(default=None, ge=0)
     total_income: FiniteFloat = Field(ge=0)
@@ -149,6 +182,9 @@ class FinancialSummary(BaseModel):
     monthly_comparison: MonthlyComparison | None = None
     budget_performance: BudgetPerformance | None = None
     savings_progress: SavingsProgress | None = None
+    daily_breakdown: list[DailyBreakdownEntry] = Field(default_factory=list, max_length=31)
+    highest_spending_day: HighestSpendingDay | None = None
+    recent_transactions: list[RecentTransaction] = Field(default_factory=list, max_length=20)
 
 
 class InternalChatRequest(ChatRequest):
