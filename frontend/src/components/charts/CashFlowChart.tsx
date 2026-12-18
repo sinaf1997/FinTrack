@@ -17,9 +17,10 @@ interface CashFlowChartProps {
 }
 
 export default function CashFlowChart({ data, currency }: CashFlowChartProps) {
+  const dateByDay = new Map(data.map((item) => [item.day, item.date]))
   const ticks = data
     .filter((_, index) => index % 5 === 0 || index === data.length - 1)
-    .map((item) => item.date)
+    .map((item) => item.day)
   const activityDot = (color: string) =>
     (props: { cx?: number; cy?: number; value?: number }) =>
       props.value !== undefined && props.value > 0 && props.cx !== undefined && props.cy !== undefined
@@ -27,7 +28,7 @@ export default function CashFlowChart({ data, currency }: CashFlowChartProps) {
         : null
 
   return (
-    <div className="h-[260px] w-full">
+    <div className="h-[260px] w-full min-w-0">
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={data} margin={{ top: 12, right: 4, left: -18, bottom: 0 }}>
           <defs>
@@ -38,9 +39,12 @@ export default function CashFlowChart({ data, currency }: CashFlowChartProps) {
           </defs>
           <CartesianGrid vertical={false} stroke="#E2E8F0" strokeDasharray="3 5" />
           <XAxis
-            dataKey="date"
+            dataKey="day"
             ticks={ticks}
-            tickFormatter={(date: string) => formatDateLabel(date, 'short')}
+            tickFormatter={(day: number) => {
+              const date = dateByDay.get(Number(day))
+              return date ? formatDateLabel(date, 'short') : String(day)
+            }}
             minTickGap={20}
             axisLine={false}
             tickLine={false}
@@ -55,7 +59,10 @@ export default function CashFlowChart({ data, currency }: CashFlowChartProps) {
             width={42}
           />
           <Tooltip
-            labelFormatter={(date) => formatDateLabel(String(date), 'long')}
+            labelFormatter={(day) => {
+              const date = dateByDay.get(Number(day))
+              return date ? formatDateLabel(date, 'long') : String(day)
+            }}
             cursor={{ stroke: '#94A3B8', strokeWidth: 1 }}
             formatter={(value, name) => [
               formatAmount(Number(value), currency),

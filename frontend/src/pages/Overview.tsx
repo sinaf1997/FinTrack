@@ -91,9 +91,6 @@ export default function Overview() {
     return () => { active = false }
   }, [month, refreshKey, reloadKey])
 
-  const isEmpty = data
-    ? data.totals.income === 0 && data.totals.expenses === 0
-    : false
   const topCategory = data ? getTopSpendingCategory(data.spendingByCategory) : undefined
 
   return (
@@ -179,7 +176,7 @@ export default function Overview() {
       </section>
 
       <section className="grid gap-5 lg:grid-cols-3">
-        <article className="rounded-2xl border border-border bg-card p-5 shadow-sm lg:col-span-2 sm:p-6">
+        <article className="min-w-0 rounded-2xl border border-border bg-card p-5 shadow-sm lg:col-span-2 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="text-base font-semibold text-foreground">Cash flow</h2>
@@ -199,10 +196,6 @@ export default function Overview() {
           <div className="mt-2">
             {loading && !data ? (
               <Skeleton className="h-[260px] w-full" />
-            ) : isEmpty ? (
-              <div className="flex h-[260px] items-center justify-center text-sm text-muted-foreground">
-                No spending this month yet.
-              </div>
             ) : data ? (
               <CashFlowChart data={data.cashFlow} currency={currency} />
             ) : (
