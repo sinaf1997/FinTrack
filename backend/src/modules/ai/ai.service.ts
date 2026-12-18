@@ -2,6 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { AI_INTERNAL_KEY, AI_SERVICE_URL, AI_TIMEOUT_MS } from '../../config/env';
 import { AppError } from '../../middleware/errorHandler';
 import { getFinancialSummary } from '../../services/financial-summary.service';
+import { eq, sql } from 'drizzle-orm';
+import { db } from '../../db';
+import { documents } from '../../db/schema';
+import { RAG_MIN_SIMILARITY, RAG_TOP_K } from '../../config/env';
 
 const RATE_WINDOW_MS = 60_000;
 const MAX_REQUESTS_PER_WINDOW = 10;
@@ -152,9 +156,65 @@ const responseText = async (response: Response, requestId: string): Promise<stri
   }
 };
 
+const embedQuestion = async (question: string, requestId: string): Promise<unknown> => {
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const response = await fetchWithRetry(
+      '/internal/embed',
+      {
+        method: 'POST',
+        headers: requestHeaders(true),
+        body: JSON.stringify({ texts: [question], task: 'query' }),
+      },
+      requestId,
+    );
+    const text = await responseText(response, requestId);
+    let body: unknown;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = text;
+    }
+    if (response.ok) return body;
+    if (response.status === 429 && attempt < 5) {
+      await new Promise((resolve) => setTimeout(resolve, 1000 * (2 ** attempt)));
+      continue;
+    }
+    throw appErrorForUpstream(response.status, body, requestId);
+  }
+  throw new AppError(429, 'The AI assistant is rate limited. Try again shortly.', 'AI_RATE_LIMITED');
+};
+
+type AssistantRoute = 'education' | 'financial_data' | 'combined';
+
+const classifyQuestion = (question: string): AssistantRoute => {
+  const normalized = question.toLowerCase();
+  const educationPattern =
+    /\b(personal finance|personal budgeting|budget(?:ing)?|emergency fund|saving(?:s)? habit|save (?:money|habit)|needs (?:and|vs\.?|versus) wants|unnecessary expenses|track(?:ing)? (?:my |our )?expenses?|reduce (?:my |our )?(?:spending|expenses)|improve (?:my |our )?budget|financial education|debt|credit score|invest(?:ing|ment)?|inflation|interest|retirement|insurance|tax(?:es)?|income tax)\b/i;
+  const dataPattern =
+    /\b(my|our|the)\b.*\b(income|balance|savings?|budget|expenses?|spending|transactions?|categories?|savings goals?|remaining|money)\b|\bhow much\b.*\b(spend|spent|spending|saved|savings?|income|balance|remaining|money)\b|\bwhat (?:is|are)\b.*\b(my|our)\b|\bwhich category\b.*\b(spent|spending)\b|\bam i\b.*\b(over|exceed|budget)\b|\b(spend|spent|spending|saved|income|expenses)\b.*\b(today|this (?:day|week|month|year)|last (?:week|month|year)|yesterday)\b|\b(last|highest|lowest|most|recent)\b.*\b(transaction|spending|expense|category)\b|\b(savings?) goals?\b.*\b(progress|progressing)\b/i;
+
+  const isEducation = educationPattern.test(normalized);
+  const isData = dataPattern.test(normalized);
+  if (isEducation && isData) return 'combined';
+  if (isEducation) return 'education';
+  if (isData) return 'financial_data';
+  return 'financial_data';
+};
+
 export const chat = async (userId: string, question: string, timeZone: string) => {
-  recordRequest(userId);
   const requestId = randomUUID();
+  const kind = classifyQuestion(question);
+
+  if (kind === 'education') {
+    const result = await educationChat(userId, question);
+    return { ...result, route: 'education' };
+  }
+
+  if (kind === 'combined') {
+    return await combinedChat(userId, question, timeZone);
+  }
+
+  recordRequest(userId);
   const financialData = await getFinancialSummary(userId, timeZone);
   const response = await fetchWithRetry(
     '/internal/chat',
@@ -177,7 +237,197 @@ export const chat = async (userId: string, question: string, timeZone: string) =
   if (!isRecord(body) || typeof body.answer !== 'string' || !body.answer.trim()) {
     throw appErrorForUpstream(response.status, 'Invalid response body', requestId);
   }
-  return { answer: body.answer };
+  return { found: true, route: 'financial_data', answer: body.answer, sources: [] as EducationSource[] };
+};
+
+type EducationSource = {
+  title: string;
+  filename: string | null;
+  page: number | null;
+};
+
+export const educationChat = async (userId: string, question: string) => {
+  recordRequest(userId);
+  const requestId = randomUUID();
+
+  const [readyDocument] = await db
+    .select({ id: documents.id })
+    .from(documents)
+    .where(eq(documents.status, 'ready'))
+    .limit(1);
+
+  if (!readyDocument) {
+    return {
+      found: false,
+      answer: 'The financial education knowledge base is currently empty.',
+      sources: [] as EducationSource[],
+    };
+  }
+
+  const embedBody = await embedQuestion(question, requestId);
+  if (
+    !isRecord(embedBody)
+    || !Array.isArray(embedBody.embeddings)
+    || !Array.isArray(embedBody.embeddings[0])
+    || embedBody.embeddings[0].length !== 1536
+  ) {
+    throw new AppError(502, 'The AI service returned invalid embeddings.', 'AI_UPSTREAM_ERROR');
+  }
+  const queryEmbedding = embedBody.embeddings[0] as number[];
+  const vectorLiteral = `[${queryEmbedding.join(',')}]`;
+
+  const rows = await db.execute(sql`
+    SELECT dc.content,
+           dc.page,
+           d.title,
+           d.filename,
+           1 - (dc.embedding <=> ${vectorLiteral}::vector(1536)) AS similarity
+    FROM document_chunks dc
+    JOIN documents d ON d.id = dc.document_id
+    WHERE d.status = 'ready'
+      AND dc.embedding IS NOT NULL
+    ORDER BY dc.embedding <=> ${vectorLiteral}::vector(1536)
+    LIMIT ${RAG_TOP_K}
+  `);
+
+  const relevant = rows.filter((row) => {
+    const similarity = Number(row.similarity);
+    return Number.isFinite(similarity) && similarity >= RAG_MIN_SIMILARITY;
+  }) as Array<{
+    content: string;
+    page: number | null;
+    title: string;
+    filename: string | null;
+    similarity: number | string;
+  }>;
+
+  if (relevant.length === 0) {
+    return {
+      found: false,
+      answer: "I couldn't find that in the approved financial education documents.",
+      sources: [] as EducationSource[],
+    };
+  }
+
+  const excerpts = relevant.map((row, index) => ({
+    source: index + 1,
+    title: row.title,
+    page: row.page,
+    content: row.content,
+  }));
+  const answerResponse = await fetchWithRetry(
+    '/internal/rag/answer',
+    {
+      method: 'POST',
+      headers: requestHeaders(true),
+      body: JSON.stringify({ question, excerpts }),
+    },
+    requestId,
+  );
+  const answerText = await responseText(answerResponse, requestId);
+  let answerBody: unknown;
+  try {
+    answerBody = JSON.parse(answerText);
+  } catch {
+    answerBody = answerText;
+  }
+  if (!answerResponse.ok) throw appErrorForUpstream(answerResponse.status, answerBody, requestId);
+  if (!isRecord(answerBody) || typeof answerBody.answer !== 'string' || !answerBody.answer.trim()) {
+    throw appErrorForUpstream(answerResponse.status, 'Invalid response body', requestId);
+  }
+
+  const sources = relevant.map((row) => ({
+    title: row.title,
+    filename: row.filename,
+    page: row.page,
+  }));
+  return { found: true, answer: answerBody.answer, sources };
+};
+
+export const combinedChat = async (userId: string, question: string, timeZone: string) => {
+  recordRequest(userId);
+  const requestId = randomUUID();
+  const financialData = await getFinancialSummary(userId, timeZone);
+
+  const embedBody = await embedQuestion(question, requestId);
+  if (
+    !isRecord(embedBody)
+    || !Array.isArray(embedBody.embeddings)
+    || !Array.isArray(embedBody.embeddings[0])
+    || embedBody.embeddings[0].length !== 1536
+  ) {
+    throw new AppError(502, 'The AI service returned invalid embeddings.', 'AI_UPSTREAM_ERROR');
+  }
+  const queryEmbedding = embedBody.embeddings[0] as number[];
+  const vectorLiteral = `[${queryEmbedding.join(',')}]`;
+  const rows = await db.execute(sql`
+    SELECT dc.content,
+           dc.page,
+           d.title,
+           d.filename,
+           1 - (dc.embedding <=> ${vectorLiteral}::vector(1536)) AS similarity
+    FROM document_chunks dc
+    JOIN documents d ON d.id = dc.document_id
+    WHERE d.status = 'ready'
+      AND dc.embedding IS NOT NULL
+    ORDER BY dc.embedding <=> ${vectorLiteral}::vector(1536)
+    LIMIT ${RAG_TOP_K}
+  `);
+  const relevant = rows.filter((row) => {
+    const similarity = Number(row.similarity);
+    return Number.isFinite(similarity) && similarity >= RAG_MIN_SIMILARITY;
+  }) as Array<{
+    content: string;
+    page: number | null;
+    title: string;
+    filename: string | null;
+  }>;
+
+  if (relevant.length === 0) {
+    return {
+      found: true,
+      route: 'combined',
+      answer: 'I found your FinTrack financial summary, but could not find sufficiently relevant guidance in the approved financial education documents.',
+      sources: [] as EducationSource[],
+    };
+  }
+
+  const excerpts = relevant.map((row, index) => ({
+    source: index + 1,
+    title: row.title,
+    page: row.page,
+    content: row.content,
+  }));
+  const answerResponse = await fetchWithRetry(
+    '/internal/rag/answer',
+    {
+      method: 'POST',
+      headers: requestHeaders(true),
+      body: JSON.stringify({ question, excerpts, financial_data: financialData }),
+    },
+    requestId,
+  );
+  const answerText = await responseText(answerResponse, requestId);
+  let answerBody: unknown;
+  try {
+    answerBody = JSON.parse(answerText);
+  } catch {
+    answerBody = answerText;
+  }
+  if (!answerResponse.ok) throw appErrorForUpstream(answerResponse.status, answerBody, requestId);
+  if (!isRecord(answerBody) || typeof answerBody.answer !== 'string') {
+    throw appErrorForUpstream(answerResponse.status, 'Invalid response body', requestId);
+  }
+  return {
+    found: true,
+    route: 'combined',
+    answer: answerBody.answer,
+    sources: relevant.map((row) => ({
+      title: row.title,
+      filename: row.filename,
+      page: row.page,
+    })),
+  };
 };
 
 export const health = async () => {

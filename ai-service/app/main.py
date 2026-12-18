@@ -6,18 +6,21 @@ from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, UploadFile, File
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, field_validator
 
-from app.config import AI_INTERNAL_KEY, GEMINI_API_KEY
+from app.config import AI_INTERNAL_KEY, GEMINI_API_KEY, RAG_MAX_FILE_MB
 from app.gemini import (
     FALLBACK_ANSWER,
     GeminiNotConfiguredError,
     GeminiRequestError,
     generate_answer,
+    generate_embeddings,
+    generate_rag_answer,
 )
+from app.rag import extract_document
 
 logger = logging.getLogger(__name__)
 _gemini_health_checked_at = 0.0
@@ -72,6 +75,60 @@ class ChatRequest(BaseModel):
 
 
 class ChatResponse(BaseModel):
+    answer: str
+
+
+class EmbedRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    texts: list[str] = Field(min_length=1, max_length=100)
+    task: Literal["document", "query"]
+
+    @field_validator("texts")
+    @classmethod
+    def texts_must_be_valid(cls, values: list[str]) -> list[str]:
+        cleaned = [value.strip() for value in values]
+        if any(not value for value in cleaned):
+            raise ValueError("Text values must not be blank.")
+        if any(len(value) > 10000 for value in cleaned):
+            raise ValueError("Text values must not exceed 10000 characters.")
+        return cleaned
+
+
+class EmbedResponse(BaseModel):
+    model: str
+    dimensions: int
+    embeddings: list[list[float]]
+
+
+class RagChunk(BaseModel):
+    index: int = Field(ge=0)
+    page: int | None = None
+    content: str = Field(min_length=1)
+
+
+class RagExtractResponse(BaseModel):
+    pages: int | None
+    chunks: list[RagChunk]
+
+
+class RagAnswerRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question: str = Field(min_length=1, max_length=500)
+    excerpts: list[dict[str, object]] = Field(min_length=1, max_length=20)
+    financial_data: dict[str, object] | None = None
+
+    @field_validator("question")
+    @classmethod
+    def rag_question_must_not_be_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Question must not be blank.")
+        return value
+
+
+class RagAnswerResponse(BaseModel):
     answer: str
 
 
@@ -337,3 +394,73 @@ async def internal_chat(request: InternalChatRequest, raw_request: Request) -> C
         _request_id(raw_request.headers.get("X-Request-ID")),
         request.financial_data.model_dump(mode="json"),
     )
+
+
+@app.post(
+    "/internal/rag/extract",
+    response_model=RagExtractResponse,
+    dependencies=[Depends(require_internal_key)],
+)
+async def rag_extract(file: UploadFile = File(...)) -> RagExtractResponse:
+    result = await extract_document(file, RAG_MAX_FILE_MB)
+    return RagExtractResponse(
+        pages=result["pages"],
+        chunks=result["chunks"],
+    )
+
+
+@app.post(
+    "/internal/embed",
+    response_model=EmbedResponse,
+    dependencies=[Depends(require_internal_key)],
+)
+async def rag_embed(request: EmbedRequest) -> EmbedResponse:
+    try:
+        model, embeddings = await generate_embeddings(request.texts, request.task)
+    except GeminiNotConfiguredError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail={"code": "AI_MISCONFIGURED", "message": "AI assistant is not configured correctly."},
+        ) from exc
+    except GeminiRequestError as exc:
+        if exc.code == "AI_EMBEDDING_DIMENSION":
+            raise HTTPException(
+                status_code=500,
+                detail={"code": "AI_EMBEDDING_DIMENSION", "message": "Embedding model did not return 1536 dimensions."},
+            ) from exc
+        if exc.code == "AI_RATE_LIMITED":
+            raise HTTPException(
+                status_code=429,
+                detail={"code": "AI_RATE_LIMITED", "message": "The embedding provider is temporarily rate limited."},
+            ) from exc
+        raise HTTPException(
+            status_code=502,
+            detail={"code": exc.code, "message": "The embedding provider could not complete the request."},
+        ) from exc
+    return EmbedResponse(model=model, dimensions=1536, embeddings=embeddings)
+
+
+@app.post(
+    "/internal/rag/answer",
+    response_model=RagAnswerResponse,
+    dependencies=[Depends(require_internal_key)],
+)
+async def rag_answer(request: RagAnswerRequest, raw_request: Request) -> RagAnswerResponse:
+    try:
+        answer = await generate_rag_answer(
+            request.question,
+            request.excerpts,
+            _request_id(raw_request.headers.get("X-Request-ID")),
+            request.financial_data,
+        )
+    except GeminiNotConfiguredError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail={"code": "AI_MISCONFIGURED", "message": "AI assistant is not configured correctly."},
+        ) from exc
+    except GeminiRequestError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail={"code": exc.code, "message": "The AI provider could not complete the request."},
+        ) from exc
+    return RagAnswerResponse(answer=answer)

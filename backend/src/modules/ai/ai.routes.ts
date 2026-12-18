@@ -14,10 +14,19 @@ const chatBody = z.object({
     .default('Africa/Addis_Ababa'),
 }).strict();
 
+const educationChatBody = z.object({
+  question: z.string().trim().min(1).max(500),
+}).strict();
+
 const router = Router();
 
 router.use(requireAuth);
 router.get('/health', aiController.health);
 router.post('/chat', validate(chatBody, 'body', 'AI_BAD_REQUEST'), aiController.chat);
+router.post(
+  '/education/chat',
+  validate(educationChatBody, 'body', 'AI_BAD_REQUEST'),
+  aiController.educationChat,
+);
 
 export default router;

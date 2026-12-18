@@ -6,8 +6,20 @@ from dotenv import load_dotenv
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "").strip() or "gemini-2.5-flash"
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "").strip() or "gemini-3.5-flash-lite"
 AI_INTERNAL_KEY = os.getenv("AI_INTERNAL_KEY", "").strip()
+GEMINI_EMBEDDING_MODEL = os.getenv("GEMINI_EMBEDDING_MODEL", "").strip() or "gemini-embedding-001"
+
+try:
+    EMBEDDING_DIMENSIONS = int(os.getenv("EMBEDDING_DIMENSIONS", "1536"))
+    RAG_MAX_FILE_MB = int(os.getenv("RAG_MAX_FILE_MB", "10"))
+except ValueError as exc:
+    raise RuntimeError("Embedding and RAG configuration values must be integers") from exc
+
+if EMBEDDING_DIMENSIONS != 1536:
+    raise RuntimeError("EMBEDDING_DIMENSIONS must be 1536")
+if RAG_MAX_FILE_MB < 1 or RAG_MAX_FILE_MB > 100:
+    raise RuntimeError("RAG_MAX_FILE_MB must be between 1 and 100")
 
 try:
     AI_TIMEOUT_MS = int(os.getenv("AI_TIMEOUT_MS", "25000"))

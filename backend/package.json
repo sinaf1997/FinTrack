@@ -12,6 +12,7 @@
     "db:seed": "tsx src/db/seed.ts",
     "db:seed:demo": "tsx src/db/seed-demo.ts",
     "db:studio": "drizzle-kit studio"
+    ,"rag:ingest": "tsx src/scripts/rag-ingest.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",

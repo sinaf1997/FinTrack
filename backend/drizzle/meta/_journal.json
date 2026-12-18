@@ -22,6 +22,20 @@
       "when": 1797446908865,
       "tag": "0002_new_karnak",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797446908865,
+      "tag": "0003_rag_metadata",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797600211660,
+      "tag": "0004_nervous_grim_reaper",
+      "breakpoints": true
     }
   ]
 }
