@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
+import { isValidTimeZone } from '../../utils/dates';
 import * as aiController from './ai.controller';
 
 const chatBody = z.object({
@@ -9,14 +10,7 @@ const chatBody = z.object({
   timezone: z
     .string()
     .max(100)
-    .refine((value) => {
-      try {
-        new Intl.DateTimeFormat(undefined, { timeZone: value });
-        return true;
-      } catch {
-        return false;
-      }
-    }, 'Invalid IANA timezone')
+    .refine(isValidTimeZone, 'Invalid IANA timezone')
     .default('Africa/Addis_Ababa'),
 }).strict();
 

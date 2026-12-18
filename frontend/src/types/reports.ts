@@ -54,7 +54,13 @@ export interface MonthlyReport {
     items: Array<{ categoryName: string; amount: number; spent: number; percent: number; status: 'ok' | 'warning' | 'exceeded' }>
   }
   savings: { contributed: number; totalSaved: number }
-  daily: Array<{ day: number; income: number; expenses: number }>
+  daily: Array<{
+    date: string
+    day: number
+    income: number
+    expenses: number
+    transactionCount: number
+  }>
   weeks: Array<{ week: number; start: string; end: string; income: number; expenses: number }>
   history: Array<{ month: string; income: number; expenses: number }>
   categories: ReportCategory[]

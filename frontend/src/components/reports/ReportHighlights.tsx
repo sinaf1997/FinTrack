@@ -1,7 +1,7 @@
 import { CalendarDays, Clock3, TrendingUp } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { DailyReport, MonthlyReport, WeeklyReport } from '../../types/reports'
-import { formatAmount } from '../../utils/format'
+import { formatAmount, formatDateLabel } from '../../utils/format'
 
 type ReportData = DailyReport | WeeklyReport | MonthlyReport
 
@@ -21,14 +21,6 @@ const hourRange = (hour: number) => {
   })
   return `${format(start)} - ${format(end)}`
 }
-
-const dayLabel = (date: string) =>
-  new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'UTC',
-  })
 
 function ComparisonLine({
   change,
@@ -105,7 +97,7 @@ export default function ReportHighlights({ period, data, currency }: ReportHighl
       {
         icon: CalendarDays,
         label: 'Most expensive day',
-        value: weekly.mostExpensiveDay ? dayLabel(weekly.mostExpensiveDay.date) : 'No spending',
+        value: weekly.mostExpensiveDay ? formatDateLabel(weekly.mostExpensiveDay.date, 'long') : 'No spending',
         subline: weekly.mostExpensiveDay
           ? <span className="text-muted-foreground">{formatAmount(weekly.mostExpensiveDay.total, currency)}</span>
           : <span className="text-muted-foreground">No spending in this period.</span>,
@@ -130,7 +122,20 @@ export default function ReportHighlights({ period, data, currency }: ReportHighl
       { ok: 0, warning: 0, exceeded: 0 },
     )
     const noBudgets = monthly.budgetPerformance.items.length === 0
+    const highestSpendingDay = monthly.daily.reduce<
+      (typeof monthly.daily)[number] | null
+    >((best, day) => day.expenses > (best?.expenses ?? 0) ? day : best, null)
     tiles = [
+      {
+        icon: CalendarDays,
+        label: 'Highest spending day',
+        value: highestSpendingDay
+          ? formatDateLabel(highestSpendingDay.date, 'long')
+          : 'No spending',
+        subline: highestSpendingDay
+          ? <span className="text-muted-foreground">{formatAmount(highestSpendingDay.expenses, currency)}</span>
+          : <span className="text-muted-foreground">No spending in this period.</span>,
+      },
       {
         icon: CalendarDays,
         label: 'Budget performance',

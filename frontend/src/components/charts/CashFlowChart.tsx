@@ -9,7 +9,7 @@ import {
   YAxis,
 } from 'recharts'
 import type { CashFlowDay } from '../../types/analytics'
-import { formatAmount, formatCompact } from '../../utils/format'
+import { formatAmount, formatCompact, formatDateLabel } from '../../utils/format'
 
 interface CashFlowChartProps {
   data: CashFlowDay[]
@@ -17,8 +17,14 @@ interface CashFlowChartProps {
 }
 
 export default function CashFlowChart({ data, currency }: CashFlowChartProps) {
-  const days = data.length
-  const ticks = [1, 6, 11, 16, 21, 26, 31].filter((day) => day <= days)
+  const ticks = data
+    .filter((_, index) => index % 5 === 0 || index === data.length - 1)
+    .map((item) => item.date)
+  const activityDot = (color: string) =>
+    (props: { cx?: number; cy?: number; value?: number }) =>
+      props.value !== undefined && props.value > 0 && props.cx !== undefined && props.cy !== undefined
+        ? <circle cx={props.cx} cy={props.cy} r={2.5} fill={color} stroke="white" strokeWidth={1} />
+        : null
 
   return (
     <div className="h-[260px] w-full">
@@ -32,9 +38,10 @@ export default function CashFlowChart({ data, currency }: CashFlowChartProps) {
           </defs>
           <CartesianGrid vertical={false} stroke="#E2E8F0" strokeDasharray="3 5" />
           <XAxis
-            dataKey="day"
+            dataKey="date"
             ticks={ticks}
-            tickFormatter={(day: number) => String(day).padStart(2, '0')}
+            tickFormatter={(date: string) => formatDateLabel(date, 'short')}
+            minTickGap={20}
             axisLine={false}
             tickLine={false}
             tick={{ fill: '#94A3B8', fontSize: 11 }}
@@ -48,7 +55,8 @@ export default function CashFlowChart({ data, currency }: CashFlowChartProps) {
             width={42}
           />
           <Tooltip
-            labelFormatter={(day) => `Day ${String(day).padStart(2, '0')}`}
+            labelFormatter={(date) => formatDateLabel(String(date), 'long')}
+            cursor={{ stroke: '#94A3B8', strokeWidth: 1 }}
             formatter={(value, name) => [
               formatAmount(Number(value), currency),
               name === 'income' ? 'Income' : 'Expenses',
@@ -66,7 +74,7 @@ export default function CashFlowChart({ data, currency }: CashFlowChartProps) {
             stroke="#10B981"
             strokeWidth={2.5}
             fill="url(#cashFlowIncomeFill)"
-            dot={false}
+            dot={activityDot('#10B981')}
             activeDot={{ r: 4, strokeWidth: 0 }}
           />
           <Line
@@ -74,7 +82,7 @@ export default function CashFlowChart({ data, currency }: CashFlowChartProps) {
             dataKey="expenses"
             stroke="#EF4444"
             strokeWidth={1.8}
-            dot={false}
+            dot={activityDot('#EF4444')}
             activeDot={{ r: 4, strokeWidth: 0 }}
           />
         </AreaChart>

@@ -223,7 +223,7 @@ export const getWeeklyReport = async (userId: string, date: string | undefined, 
         AND occurred_at < ${week.end.toISOString()}::timestamptz
       GROUP BY 1
     )
-    SELECT calendar.date,
+    SELECT to_char(calendar.date, 'YYYY-MM-DD') AS date,
       COALESCE(daily.income, 0)::float8 AS income,
       COALESCE(daily.expenses, 0)::float8 AS expenses
     FROM calendar
@@ -238,7 +238,7 @@ export const getWeeklyReport = async (userId: string, date: string | undefined, 
   const previousIncome = roundMoney(num(previousRow?.income));
   const previousExpenses = roundMoney(num(previousRow?.expenses));
   const daily = [...dailyResult].map((row) => ({
-    date: String(row.date).slice(0, 10),
+    date: String(row.date),
     income: roundMoney(num(row.income)),
     expenses: roundMoney(num(row.expenses)),
   })).sort((a, b) => a.date.localeCompare(b.date));
@@ -265,7 +265,7 @@ export const getMonthlyReport = async (userId: string, month: string | undefined
   const selected = month ?? currentMonthInTimezone(tz);
   const { start, end } = monthBounds(selected, tz);
   const [year, monthNumber] = selected.split('-').map(Number);
-  const daysInMonth = new Date(year, monthNumber, 0).getUTCDate();
+  const daysInMonth = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
 
   const previousDate = new Date(Date.UTC(year, monthNumber - 2, 1));
   const previousMonth = `${previousDate.getUTCFullYear()}-${String(previousDate.getUTCMonth() + 1).padStart(2, '0')}`;
@@ -290,8 +290,11 @@ export const getMonthlyReport = async (userId: string, month: string | undefined
           AND occurred_at < ${previousBounds.end.toISOString()}::timestamptz
       `),
       db.execute(sql`
-        WITH daily AS (
-          SELECT EXTRACT(DAY FROM (occurred_at AT TIME ZONE ${tz}))::int AS day,
+        WITH calendar AS (
+          SELECT make_date(${year}, ${monthNumber}, series.day) AS date
+          FROM generate_series(1, ${daysInMonth}) AS series(day)
+        ), daily AS (
+          SELECT (occurred_at AT TIME ZONE ${tz})::date AS date,
             COALESCE(SUM(amount) FILTER (WHERE type = 'income'), 0)::float8 AS income,
             COALESCE(SUM(amount) FILTER (WHERE type = 'expense'), 0)::float8 AS expenses,
             COUNT(*)::int AS count
@@ -301,13 +304,14 @@ export const getMonthlyReport = async (userId: string, month: string | undefined
             AND occurred_at < ${end.toISOString()}::timestamptz
           GROUP BY 1
         )
-        SELECT calendar.day,
+        SELECT to_char(calendar.date, 'YYYY-MM-DD') AS date,
+          EXTRACT(DAY FROM calendar.date)::int AS day,
           COALESCE(daily.income, 0)::float8 AS income,
           COALESCE(daily.expenses, 0)::float8 AS expenses,
           COALESCE(daily.count, 0)::int AS count
-        FROM generate_series(1, ${daysInMonth}) AS calendar(day)
-        LEFT JOIN daily ON daily.day = calendar.day
-        ORDER BY calendar.day
+        FROM calendar
+        LEFT JOIN daily ON daily.date = calendar.date
+        ORDER BY calendar.date
       `),
       db.execute(sql`
         SELECT COALESCE(SUM(contributions.amount), 0)::float8 AS contributed
@@ -358,6 +362,7 @@ export const getMonthlyReport = async (userId: string, month: string | undefined
     });
   }
   const monthDaily = [...dailyResult].map((row) => ({
+    date: String(row.date),
     day: Number(row.day),
     income: roundMoney(num(row.income)),
     expenses: roundMoney(num(row.expenses)),
@@ -413,10 +418,12 @@ export const getMonthlyReport = async (userId: string, month: string | undefined
       contributed: roundMoney(num(savingsMonthRow?.contributed)),
       totalSaved: roundMoney(num(savingsTotalRow?.totalSaved)),
     },
-    daily: monthDaily.map(({ day, income: dayIncome, expenses: dayExpenses }) => ({
+    daily: monthDaily.map(({ date, day, income: dayIncome, expenses: dayExpenses, count }) => ({
+      date,
       day,
       income: dayIncome,
       expenses: dayExpenses,
+      transactionCount: count,
     })),
     weeks,
     history,

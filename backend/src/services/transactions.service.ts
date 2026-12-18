@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, ilike, lte, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, ilike, lt, lte, or, sql } from 'drizzle-orm';
 import { db } from '../db';
 import { categories, transactions } from '../db/schema';
 import { AppError } from '../middleware/errorHandler';
@@ -137,6 +137,34 @@ export const listTransactions = async (userId: string, query: ListTransactionsQu
   }
 
   return { items: rows.map(toDto), page: query.page, limit: query.limit, total, totals };
+};
+
+export const getRecentTransactionsInPeriod = async (
+  userId: string,
+  start: Date,
+  end: Date,
+  timeZone: string,
+) => {
+  const rows = await db
+    .select({
+      date: sql<string>`to_char((${transactions.occurredAt} AT TIME ZONE ${timeZone})::date, 'YYYY-MM-DD')`,
+      time: sql<string>`to_char(${transactions.occurredAt} AT TIME ZONE ${timeZone}, 'HH24:MI')`,
+      type: transactions.type,
+      category: sql<string>`COALESCE(${categories.name}, 'Uncategorized')`,
+      description: transactions.description,
+      amount: transactions.amount,
+    })
+    .from(transactions)
+    .leftJoin(categories, eq(transactions.categoryId, categories.id))
+    .where(and(
+      eq(transactions.userId, userId),
+      gte(transactions.occurredAt, start),
+      lt(transactions.occurredAt, end),
+    ))
+    .orderBy(desc(transactions.occurredAt))
+    .limit(20);
+
+  return rows.map((row) => ({ ...row, amount: Number(row.amount) }));
 };
 
 export const createTransaction = async (
