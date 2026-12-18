@@ -4,6 +4,7 @@ export class AppError extends Error {
   constructor(
     public readonly status: number,
     message: string,
+    public readonly code?: string,
   ) {
     super(message);
     this.name = 'AppError';
@@ -12,7 +13,10 @@ export class AppError extends Error {
 
 export const errorHandler: ErrorRequestHandler = (error, _request, response, _next) => {
   if (error instanceof AppError) {
-    response.status(error.status).json({ message: error.message });
+    response.status(error.status).json({
+      ...(error.code ? { code: error.code } : {}),
+      message: error.message,
+    });
     return;
   }
 

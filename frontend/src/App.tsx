@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import AppLayout from './components/layout/AppLayout'
 import { AuthProvider } from './context/AuthContext'
+import Assistant from './pages/Assistant'
 import Budgets from './pages/Budgets'
 import Categories from './pages/Categories'
 import ComingSoon from './pages/ComingSoon'
@@ -38,7 +39,7 @@ function App() {
               <Route path="/savings" element={<Savings />} />
               <Route path="/reports" element={<Reports />} />
               <Route path="/import" element={<ImportTransactions />} />
-              <Route path="/assistant" element={<ComingSoon title="AI Assistant" />} />
+              <Route path="/assistant" element={<Assistant />} />
               <Route path="/help" element={<ComingSoon title="Help & resources" />} />
             </Route>
           </Route>
