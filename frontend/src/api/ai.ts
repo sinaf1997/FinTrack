@@ -3,6 +3,13 @@ import client from './client'
 
 export interface AiChatResponse {
   answer: string
+  found?: boolean
+  route?: 'education' | 'financial_data' | 'combined'
+  sources?: Array<{
+    title: string
+    filename: string | null
+    page: number | null
+  }>
 }
 
 export const askAiAssistant = (question: string) =>

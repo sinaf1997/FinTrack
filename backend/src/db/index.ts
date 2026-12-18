@@ -3,7 +3,7 @@ import postgres from 'postgres';
 import { DATABASE_URL } from '../config/env';
 import * as schema from './schema';
 
-const client = postgres(DATABASE_URL, {
+export const client = postgres(DATABASE_URL, {
   ssl: 'require',
   prepare: false,
 });

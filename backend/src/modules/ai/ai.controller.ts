@@ -14,3 +14,7 @@ export const chat: RequestHandler = async (req, res) => {
 export const health: RequestHandler = async (_req, res) => {
   res.json(await aiService.health());
 };
+
+export const educationChat: RequestHandler = async (req, res) => {
+  res.json(await aiService.educationChat(req.user!.id, req.body.question));
+};

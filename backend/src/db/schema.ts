@@ -17,6 +17,7 @@ import {
 
 export const txTypeEnum = pgEnum('tx_type', ['income', 'expense']);
 export const userRoleEnum = pgEnum('user_role', ['user', 'admin']);
+export const documentStatusEnum = pgEnum('document_status', ['processing', 'ready', 'failed']);
 
 export const users = pgTable('users', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -176,6 +177,12 @@ export const documents = pgTable('documents', {
   id: uuid('id').defaultRandom().primaryKey(),
   title: text('title').notNull(),
   filename: text('filename'),
+  contentHash: text('content_hash').unique(),
+  status: documentStatusEnum('status').notNull().default('processing'),
+  errorMessage: text('error_message'),
+  chunkCount: integer('chunk_count').notNull().default(0),
+  pageCount: integer('page_count').notNull().default(0),
+  sizeBytes: integer('size_bytes').notNull().default(0),
   uploadedBy: uuid('uploaded_by').references(() => users.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }).enableRLS();
@@ -186,6 +193,7 @@ export const documentChunks = pgTable('document_chunks', {
     .notNull()
     .references(() => documents.id, { onDelete: 'cascade' }),
   chunkIndex: integer('chunk_index').notNull(),
+  page: integer('page'),
   content: text('content').notNull(),
   embedding: vector('embedding', { dimensions: 1536 }),
 }, (table) => [

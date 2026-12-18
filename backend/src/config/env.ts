@@ -26,8 +26,23 @@ export const AI_INTERNAL_KEY = process.env.AI_INTERNAL_KEY?.trim() ?? '';
 const configuredAiTimeout = process.env.AI_TIMEOUT_MS?.trim();
 export const AI_TIMEOUT_MS = configuredAiTimeout ? Number(configuredAiTimeout) : 30_000;
 
+const ragTopK = Number(process.env.RAG_TOP_K ?? '5');
+export const RAG_TOP_K = ragTopK;
+const ragMinSimilarity = Number(process.env.RAG_MIN_SIMILARITY ?? '0.5');
+export const RAG_MIN_SIMILARITY = ragMinSimilarity;
+export const RAG_MAX_FILE_MB = Number(process.env.RAG_MAX_FILE_MB ?? '10');
+
 if (!Number.isInteger(AI_TIMEOUT_MS) || AI_TIMEOUT_MS < 1_000 || AI_TIMEOUT_MS > 120_000) {
   throw new Error('AI_TIMEOUT_MS must be an integer between 1000 and 120000');
+}
+if (!Number.isInteger(RAG_TOP_K) || RAG_TOP_K < 1 || RAG_TOP_K > 50) {
+  throw new Error('RAG_TOP_K must be an integer between 1 and 50');
+}
+if (!Number.isFinite(RAG_MIN_SIMILARITY) || RAG_MIN_SIMILARITY < -1 || RAG_MIN_SIMILARITY > 1) {
+  throw new Error('RAG_MIN_SIMILARITY must be a number between -1 and 1');
+}
+if (!Number.isInteger(RAG_MAX_FILE_MB) || RAG_MAX_FILE_MB < 1 || RAG_MAX_FILE_MB > 100) {
+  throw new Error('RAG_MAX_FILE_MB must be an integer between 1 and 100');
 }
 
 try {
