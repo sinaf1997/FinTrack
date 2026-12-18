@@ -1,3 +1,4 @@
+import asyncio
 import io
 import re
 from typing import Literal
@@ -57,6 +58,32 @@ def chunk_text(text: str, page: int | None = None) -> list[dict[str, object]]:
     return filtered[:MAX_CHUNKS]
 
 
+def _extract_pdf(data: bytes) -> dict[str, object]:
+    try:
+        reader = PdfReader(io.BytesIO(data), strict=False)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail={"code": "RAG_INVALID_FILE", "message": "File could not be parsed as a PDF."}) from exc
+    if len(reader.pages) > MAX_PDF_PAGES:
+        raise HTTPException(status_code=400, detail={"code": "RAG_PDF_TOO_MANY_PAGES", "message": "PDF exceeds 300 pages."})
+    all_chunks: list[dict[str, object]] = []
+    readable = False
+    for page_number, page in enumerate(reader.pages, start=1):
+        text = (page.extract_text() or "").strip()
+        if text:
+            readable = True
+        all_chunks.extend(chunk_text(text, page_number))
+        if len(all_chunks) >= MAX_CHUNKS:
+            all_chunks = all_chunks[:MAX_CHUNKS]
+            break
+    if not readable:
+        raise HTTPException(status_code=422, detail={"code": "RAG_NO_TEXT", "message": "No extractable text was found in the PDF."})
+    all_chunks = [
+        {"index": index, "page": chunk["page"], "content": chunk["content"]}
+        for index, chunk in enumerate(all_chunks[:MAX_CHUNKS])
+    ]
+    return {"pages": len(reader.pages), "chunks": all_chunks}
+
+
 async def extract_document(file: UploadFile, max_file_mb: int) -> dict[str, object]:
     filename = (file.filename or "").lower()
     data = await file.read()
@@ -76,29 +103,7 @@ async def extract_document(file: UploadFile, max_file_mb: int) -> dict[str, obje
         raise HTTPException(status_code=400, detail={"code": "RAG_UNSUPPORTED_TYPE", "message": "Only PDF, TXT, and Markdown files are supported."})
 
     if kind == "pdf":
-        try:
-            reader = PdfReader(io.BytesIO(data), strict=False)
-        except Exception as exc:
-            raise HTTPException(status_code=400, detail={"code": "RAG_INVALID_FILE", "message": "File could not be parsed as a PDF."}) from exc
-        if len(reader.pages) > MAX_PDF_PAGES:
-            raise HTTPException(status_code=400, detail={"code": "RAG_PDF_TOO_MANY_PAGES", "message": "PDF exceeds 300 pages."})
-        all_chunks: list[dict[str, object]] = []
-        readable = False
-        for page_number, page in enumerate(reader.pages, start=1):
-            text = (page.extract_text() or "").strip()
-            if text:
-                readable = True
-            all_chunks.extend(chunk_text(text, page_number))
-            if len(all_chunks) >= MAX_CHUNKS:
-                all_chunks = all_chunks[:MAX_CHUNKS]
-                break
-        if not readable:
-            raise HTTPException(status_code=422, detail={"code": "RAG_NO_TEXT", "message": "No extractable text was found in the PDF."})
-        all_chunks = [
-            {"index": index, "page": chunk["page"], "content": chunk["content"]}
-            for index, chunk in enumerate(all_chunks[:MAX_CHUNKS])
-        ]
-        return {"pages": len(reader.pages), "chunks": all_chunks}
+        return await asyncio.to_thread(_extract_pdf, data)
 
     text = _text_bytes(data)
     if not text.strip():

@@ -65,14 +65,21 @@ export default function Assistant() {
     } catch (requestError) {
       const code = getAiErrorCode(requestError)
       const message = getErrorMessage(requestError)
-      const retryable = ['AI_SERVICE_UNAVAILABLE', 'AI_TIMEOUT', 'AI_RATE_LIMITED'].includes(code ?? '')
+      const retryable = [
+        'AI_BUSY',
+        'AI_SERVICE_UNAVAILABLE',
+        'AI_TIMEOUT',
+        'AI_RATE_LIMITED',
+        'AI_UPSTREAM_ERROR',
+      ].includes(code ?? '')
       const errorMessages: Record<string, string> = {
+        AI_BUSY: 'FinTrack AI is handling many requests. Please try again shortly.',
         AI_SERVICE_UNAVAILABLE: 'FinTrack AI is unavailable right now. Check that the AI service is running.',
         AI_TIMEOUT: 'FinTrack AI took too long to respond.',
         AI_RATE_LIMITED: 'FinTrack AI is receiving too many requests. Please wait a moment.',
         AI_MISCONFIGURED: 'FinTrack AI is not configured correctly. Please contact support.',
         AI_BAD_REQUEST: 'That question could not be processed. Try rephrasing it.',
-        AI_UPSTREAM_ERROR: 'FinTrack AI could not complete that request. Please try again later.',
+        AI_UPSTREAM_ERROR: 'FinTrack AI is temporarily unavailable. Please try again shortly.',
       }
       setError(
         errorMessages[code ?? ''] ??

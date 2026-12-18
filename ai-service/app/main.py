@@ -315,26 +315,35 @@ async def answer_question(
             detail={"code": "AI_MISCONFIGURED", "message": "AI assistant is not configured correctly."},
         ) from exc
     except GeminiRequestError as exc:
-        if exc.code == "AI_RATE_LIMITED":
-            raise HTTPException(
-                status_code=429,
-                detail={"code": exc.code, "message": "The AI assistant is temporarily rate limited."},
-            ) from exc
-        if exc.code == "AI_MISCONFIGURED":
-            raise HTTPException(
-                status_code=500,
-                detail={"code": exc.code, "message": "AI assistant is not configured correctly."},
-            ) from exc
-        if exc.code == "AI_TIMEOUT":
-            raise HTTPException(
-                status_code=504,
-                detail={"code": exc.code, "message": "The AI assistant timed out."},
-            ) from exc
-        raise HTTPException(
-            status_code=502,
-            detail={"code": "AI_UPSTREAM_ERROR", "message": "The AI provider could not complete the request."},
-        ) from exc
+        raise _gemini_http_exception(exc) from exc
     return ChatResponse(answer=answer)
+
+
+def _gemini_http_exception(error: GeminiRequestError) -> HTTPException:
+    if error.code == "AI_RATE_LIMITED":
+        return HTTPException(
+            status_code=429,
+            detail={"code": error.code, "message": "The AI assistant is temporarily rate limited."},
+        )
+    if error.code == "AI_TIMEOUT":
+        return HTTPException(
+            status_code=504,
+            detail={"code": error.code, "message": "The AI assistant timed out."},
+        )
+    if error.code == "AI_MISCONFIGURED":
+        return HTTPException(
+            status_code=500,
+            detail={"code": error.code, "message": "AI assistant is not configured correctly."},
+        )
+    if error.code == "AI_EMBEDDING_DIMENSION":
+        return HTTPException(
+            status_code=500,
+            detail={"code": error.code, "message": "Embedding model did not return 1536 dimensions."},
+        )
+    return HTTPException(
+        status_code=503,
+        detail={"code": error.code, "message": "The AI provider is temporarily unavailable."},
+    )
 
 
 @app.get("/health", response_model=HealthResponse)
@@ -414,29 +423,20 @@ async def rag_extract(file: UploadFile = File(...)) -> RagExtractResponse:
     response_model=EmbedResponse,
     dependencies=[Depends(require_internal_key)],
 )
-async def rag_embed(request: EmbedRequest) -> EmbedResponse:
+async def rag_embed(request: EmbedRequest, raw_request: Request) -> EmbedResponse:
     try:
-        model, embeddings = await generate_embeddings(request.texts, request.task)
+        model, embeddings = await generate_embeddings(
+            request.texts,
+            request.task,
+            _request_id(raw_request.headers.get("X-Request-ID")),
+        )
     except GeminiNotConfiguredError as exc:
         raise HTTPException(
             status_code=500,
             detail={"code": "AI_MISCONFIGURED", "message": "AI assistant is not configured correctly."},
         ) from exc
     except GeminiRequestError as exc:
-        if exc.code == "AI_EMBEDDING_DIMENSION":
-            raise HTTPException(
-                status_code=500,
-                detail={"code": "AI_EMBEDDING_DIMENSION", "message": "Embedding model did not return 1536 dimensions."},
-            ) from exc
-        if exc.code == "AI_RATE_LIMITED":
-            raise HTTPException(
-                status_code=429,
-                detail={"code": "AI_RATE_LIMITED", "message": "The embedding provider is temporarily rate limited."},
-            ) from exc
-        raise HTTPException(
-            status_code=502,
-            detail={"code": exc.code, "message": "The embedding provider could not complete the request."},
-        ) from exc
+        raise _gemini_http_exception(exc) from exc
     return EmbedResponse(model=model, dimensions=1536, embeddings=embeddings)
 
 
@@ -459,8 +459,5 @@ async def rag_answer(request: RagAnswerRequest, raw_request: Request) -> RagAnsw
             detail={"code": "AI_MISCONFIGURED", "message": "AI assistant is not configured correctly."},
         ) from exc
     except GeminiRequestError as exc:
-        raise HTTPException(
-            status_code=502,
-            detail={"code": exc.code, "message": "The AI provider could not complete the request."},
-        ) from exc
+        raise _gemini_http_exception(exc) from exc
     return RagAnswerResponse(answer=answer)

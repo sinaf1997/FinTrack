@@ -127,6 +127,9 @@ const appErrorForUpstream = (status: number, body: unknown, requestId: string): 
   if (status === 504 || upstreamCode === 'AI_TIMEOUT') {
     return new AppError(504, 'The AI request timed out. Try again.', 'AI_TIMEOUT');
   }
+  if (status === 503) {
+    return new AppError(503, 'The AI provider is temporarily unavailable. Please try again shortly.', upstreamCode);
+  }
   if (upstreamCode === 'AI_MISCONFIGURED' || status === 401 || status === 403 || status === 500) {
     return new AppError(
       502,
