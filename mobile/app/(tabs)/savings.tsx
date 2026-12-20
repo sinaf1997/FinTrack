@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Alert, Modal, Pressable, Text, TextInput, View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import DateTimePicker from '@react-native-community/datetimepicker';
 import { useAuth } from '@/context/AuthContext';
 import { getSavings, getSavingsGoal, createSavingsGoal, updateSavingsGoal, deleteSavingsGoal, createContribution, deleteContribution } from '@/api/savings';
 import type { SavingsGoal } from '@/types';
@@ -9,7 +8,9 @@ import { Screen } from '@/components/ui/Screen';
 import { Card } from '@/components/ui/Card';
 import { ProgressBar, EmptyState, ErrorBanner, Skeleton, FloatingAddButton } from '@/components/ui/ScreenParts';
 import { Button } from '@/components/ui/Button';
+import { DatePickerField } from '@/components/ui/DatePickerField';
 import { formatAmount } from '@/utils/format';
+import { parseDateKey, toDateKey } from '@/utils/dates';
 import { colors, radius } from '@/constants/theme';
 import * as Haptics from 'expo-haptics';
 
@@ -25,11 +26,13 @@ export default function SavingsScreen() {
   const [historyId, setHistoryId] = useState('');
   const history = useQuery({ queryKey: ['savings-goal', historyId], queryFn: () => getSavingsGoal(historyId), enabled: !!historyId });
   const currency = user?.currency ?? 'ETB';
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
 
   const openGoal = (goal?: SavingsGoal) => {
     setName(goal?.name ?? '');
     setTarget(goal ? String(goal.targetAmount) : '');
-    setDate(goal?.targetDate ? new Date(`${goal.targetDate}T12:00:00`) : new Date());
+    setDate(goal?.targetDate ? parseDateKey(goal.targetDate) : new Date());
     setModal({ goal, mode: 'goal' });
   };
   const openContribution = (goal: SavingsGoal) => {
@@ -39,7 +42,7 @@ export default function SavingsScreen() {
     const numeric = Number(target);
     if (!name.trim() || name.length > 100 || !numeric || numeric <= 0) return;
     try {
-      const input = { name: name.trim(), targetAmount: numeric, targetDate: date ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` : null };
+      const input = { name: name.trim(), targetAmount: numeric, targetDate: date ? toDateKey(date) : null };
       if (modal?.goal) await updateSavingsGoal(modal.goal.id, input);
       else await createSavingsGoal(input);
       setModal(null); await queryClient.invalidateQueries({ queryKey: ['savings'] }); await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -93,14 +96,14 @@ export default function SavingsScreen() {
               <Text style={{ color: colors.foreground, fontSize: 18, fontWeight: '900' }}>{modal.goal ? 'Edit goal' : 'Create goal'}</Text>
               <TextInput value={name} onChangeText={setName} placeholder="Goal name" placeholderTextColor={colors.muted} maxLength={100} style={{ minHeight: 48, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 12 }} />
               <TextInput value={target} onChangeText={setTarget} keyboardType="decimal-pad" placeholder="Target amount" placeholderTextColor={colors.muted} style={{ minHeight: 48, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 12 }} />
-              <DateTimePicker value={date} mode="date" onChange={(_, next) => next && setDate(next)} />
+              <DatePickerField label="Target date" value={date} mode="date" minimumDate={today} onChange={setDate} />
               <Button title="Save" onPress={() => void saveGoal()} />
               {modal.goal && <Button title="Delete goal" variant="danger" onPress={() => Alert.alert('Delete goal?', undefined, [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: async () => { await deleteSavingsGoal(modal.goal!.id); setModal(null); await queryClient.invalidateQueries(); await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); } }])} />}
             </>}
             {modal?.mode === 'contribution' && <>
               <Text style={{ color: colors.foreground, fontSize: 18, fontWeight: '900' }}>Add money</Text>
               <TextInput value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="Amount" placeholderTextColor={colors.muted} style={{ minHeight: 48, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 12 }} />
-              <DateTimePicker value={date} mode="datetime" onChange={(_, next) => next && setDate(next)} />
+              <DatePickerField label="Date and time" value={date} mode="datetime" onChange={setDate} />
               <Button title="Add money" onPress={() => void saveContribution()} />
             </>}
             {modal?.mode === 'history' && <>

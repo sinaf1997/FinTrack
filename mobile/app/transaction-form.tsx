@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import DateTimePicker from '@react-native-community/datetimepicker';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { listCategories, createTransaction, updateTransaction, deleteTransaction, listTransactions } from '@/api/resources';
 import type { Category, TransactionType } from '@/types';
 import { TextField, SegmentedControl } from '@/components/ui/ScreenParts';
+import { DatePickerField } from '@/components/ui/DatePickerField';
 import { Button } from '@/components/ui/Button';
 import { colors, radius } from '@/constants/theme';
 
@@ -87,8 +87,8 @@ export default function TransactionFormScreen() {
         {type === 'income' && <TextField label="Source" value={source} onChangeText={setSource} />}
         <TextField label="Description" value={description} onChangeText={setDescription} maxLength={200} />
         <View style={{ flexDirection: 'row', gap: 12 }}>
-          <View style={{ flex: 1 }}><Text style={{ color: colors.foreground, marginBottom: 6, fontWeight: '700' }}>Date</Text><DateTimePicker value={occurredAt} mode="date" onChange={(_, next) => next && setOccurredAt(next)} /></View>
-          <View style={{ flex: 1 }}><Text style={{ color: colors.foreground, marginBottom: 6, fontWeight: '700' }}>Time</Text><DateTimePicker value={occurredAt} mode="time" onChange={(_, next) => next && setOccurredAt(next)} /></View>
+          <View style={{ flex: 1 }}><DatePickerField label="Date" value={occurredAt} mode="date" maximumDate={new Date()} onChange={setOccurredAt} /></View>
+          <View style={{ flex: 1 }}><DatePickerField label="Time" value={occurredAt} mode="time" maximumDate={new Date()} onChange={setOccurredAt} /></View>
         </View>
         <Text style={{ color: colors.foreground, fontWeight: '700' }}>Payment method</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
