@@ -1,0 +1,35 @@
+{
+  "expo": {
+    "name": "FinTrack",
+    "slug": "fintrack",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "fintrack",
+    "userInterfaceStyle": "light",
+    "ios": { "bundleIdentifier": "com.fintrack.app" },
+    "androidStatusBar": { "barStyle": "dark-content" },
+    "android": {
+      "package": "com.fintrack.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#10B981"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": { "output": "static" },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#10B981"
+        }
+      ],
+      "expo-secure-store",
+      "@react-native-community/datetimepicker"
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    }
+  }
+}
