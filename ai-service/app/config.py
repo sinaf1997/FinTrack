@@ -9,6 +9,9 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "").strip() or "gemini-3.5-flash-lite"
 AI_INTERNAL_KEY = os.getenv("AI_INTERNAL_KEY", "").strip()
 GEMINI_EMBEDDING_MODEL = os.getenv("GEMINI_EMBEDDING_MODEL", "").strip() or "gemini-embedding-001"
+RAG_DOCUMENTS_DIR = os.getenv("RAG_DOCUMENTS_DIR", "").strip() or str(
+    Path(__file__).resolve().parent.parent / "documents"
+)
 
 try:
     EMBEDDING_DIMENSIONS = int(os.getenv("EMBEDDING_DIMENSIONS", "1536"))

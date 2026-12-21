@@ -16,5 +16,8 @@ export default defineConfig({
   },
   dbCredentials: {
     url: databaseUrl,
+    ssl: (process.env.DATABASE_SSL?.trim().toLowerCase() ?? 'require') === 'disable'
+      ? 'disable'
+      : 'require',
   },
 });
