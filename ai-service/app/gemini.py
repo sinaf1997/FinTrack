@@ -1,8 +1,9 @@
 import asyncio
 import json
-from functools import lru_cache
 import logging
+from functools import lru_cache
 
+import httpx
 from google import genai
 from google.genai import errors, types
 
@@ -48,10 +49,23 @@ class GeminiNotConfiguredError(Exception):
 
 
 class GeminiRequestError(Exception):
-    def __init__(self, code: str, status_code: int | None):
-        super().__init__(code)
+    def __init__(
+        self,
+        code: str,
+        status_code: int | None,
+        original_message: str | None = None,
+        response_details: object | None = None,
+    ):
+        super().__init__(code, status_code, original_message)
         self.code = code
         self.status_code = status_code
+        self.original_message = original_message
+        self.response_details = response_details
+
+    def __str__(self) -> str:
+        message = self.original_message or self.code
+        status = f" (HTTP {self.status_code})" if self.status_code else ""
+        return f"{self.code}{status}: {message}"
 
 
 @lru_cache(maxsize=1)
@@ -79,6 +93,42 @@ def _status_code(error: Exception) -> int | None:
     if isinstance(value, str) and value.isdigit():
         return int(value)
     return None
+
+
+async def close_cached_client() -> None:
+    if _get_client.cache_info().currsize == 0:
+        return
+    client = _get_client()
+    try:
+        await client.aio.aclose()
+    finally:
+        client.close()
+        _get_client.cache_clear()
+
+
+def _api_error_details(error: errors.APIError) -> tuple[str | None, object | None]:
+    message = getattr(error, "message", None)
+    details = getattr(error, "details", None)
+    if message is None and details is not None:
+        message = str(details)
+    return message, details
+
+
+def _log_embedding_error(
+    *,
+    status_code: int | None,
+    message: str | None,
+    details: object | None,
+    error_type: str,
+) -> None:
+    logger.error(
+        "Gemini embedding request failed upstream_status=%s error_type=%s "
+        "upstream_message=%r response_details=%r",
+        status_code,
+        error_type,
+        (message or "")[:1000],
+        repr(details)[:2000] if details is not None else None,
+    )
 
 
 async def generate_answer(
@@ -174,23 +224,73 @@ async def generate_embeddings(texts: list[str], task: str) -> tuple[str, list[li
             raise
         except errors.APIError as exc:
             status_code = _status_code(exc)
+            message, details = _api_error_details(exc)
             if status_code in (429, 500, 502, 503, 504) and attempt < 3:
+                _log_embedding_error(
+                    status_code=status_code,
+                    message=message,
+                    details=details,
+                    error_type=type(exc).__name__,
+                )
                 await asyncio.sleep(0.5 * (2 ** attempt))
                 continue
-            logger.error(
-                "Gemini embedding request failed upstream_status=%s error_type=%s",
-                status_code,
-                type(exc).__name__,
+            _log_embedding_error(
+                status_code=status_code,
+                message=message,
+                details=details,
+                error_type=type(exc).__name__,
             )
-            raise GeminiRequestError(_error_code(status_code), status_code) from exc
-        except asyncio.TimeoutError as exc:
+            raise GeminiRequestError(
+                _error_code(status_code),
+                status_code,
+                original_message=message,
+                response_details=details,
+            ) from exc
+        except (asyncio.TimeoutError, httpx.TimeoutException) as exc:
             if attempt < 3:
                 await asyncio.sleep(0.5 * (2 ** attempt))
                 continue
-            raise GeminiRequestError("AI_TIMEOUT", 504) from exc
+            logger.error(
+                "Gemini embedding request timed out error_type=%s message=%r",
+                type(exc).__name__,
+                str(exc)[:1000],
+            )
+            raise GeminiRequestError(
+                "AI_TIMEOUT",
+                504,
+                original_message=str(exc) or "Gemini embedding request timed out",
+            ) from exc
+        except httpx.NetworkError as exc:
+            if attempt < 3:
+                logger.warning(
+                    "Gemini embedding network failure attempt=%s error_type=%s message=%r",
+                    attempt + 1,
+                    type(exc).__name__,
+                    str(exc)[:1000],
+                )
+                await asyncio.sleep(0.5 * (2 ** attempt))
+                continue
+            logger.error(
+                "Gemini embedding network failure error_type=%s message=%r",
+                type(exc).__name__,
+                str(exc)[:1000],
+            )
+            raise GeminiRequestError(
+                "AI_NETWORK_ERROR",
+                None,
+                original_message=str(exc) or type(exc).__name__,
+            ) from exc
         except Exception as exc:
-            logger.error("Gemini embedding request failed error_type=%s", type(exc).__name__)
-            raise GeminiRequestError("AI_UPSTREAM_ERROR", None) from exc
+            logger.exception(
+                "Gemini embedding request failed error_type=%s message=%r",
+                type(exc).__name__,
+                str(exc)[:1000],
+            )
+            raise GeminiRequestError(
+                "AI_UPSTREAM_ERROR",
+                None,
+                original_message=str(exc) or type(exc).__name__,
+            ) from exc
     raise GeminiRequestError("AI_UPSTREAM_ERROR", None)
 
 
