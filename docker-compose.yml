@@ -86,6 +86,7 @@ services:
       - "ALL"
     read_only: true
     tmpfs:
+      - /tmp
       - /var/cache/nginx
       - /var/run
     logging:

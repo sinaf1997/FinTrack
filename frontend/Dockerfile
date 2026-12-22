@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM node:22-alpine AS build
+FROM node:22-slim AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
@@ -15,7 +15,7 @@ EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=5 \
   CMD wget -q -T 3 -O - http://127.0.0.1:8080/ >/dev/null || exit 1
 
-FROM node:22-alpine AS dev
+FROM node:22-slim AS dev
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
