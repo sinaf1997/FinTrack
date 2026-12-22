@@ -1,5 +1,34 @@
 # FinTrack
 
+## Run with Docker
+
+```bash
+cp .env.example .env
+cp backend/.env.example backend/.env
+cp ai-service/.env.example ai-service/.env
+docker compose build
+docker compose --profile tools run --rm backend-tools npm run db:migrate
+docker compose --profile tools run --rm backend-tools npm run db:seed
+docker compose up -d
+docker compose run --rm ai-service python -m app.ingest
+open http://localhost:8080
+```
+
+Everyday:
+
+```bash
+docker compose up -d
+docker compose logs -f backend
+docker compose ps
+docker compose down
+```
+
+Development:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+```
+
 FinTrack is a student-focused personal finance management application that helps users track income, manage daily expenses, create budgets, monitor savings goals, and understand their spending habits.
 
 ## Technology Stack

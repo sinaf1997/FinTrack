@@ -18,6 +18,11 @@ import aiRoutes from './modules/ai/ai.routes';
 
 const app = express();
 
+const trustProxy = process.env.TRUST_PROXY?.trim();
+if (trustProxy) {
+  app.set('trust proxy', trustProxy);
+}
+
 app.use(helmet());
 app.use(cors({ origin: CLIENT_URL }));
 app.use(express.json({ limit: '2mb' }));

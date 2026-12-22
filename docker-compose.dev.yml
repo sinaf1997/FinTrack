@@ -1,0 +1,34 @@
+services:
+  backend:
+    build:
+      target: tools
+    command: ["npm","run","dev"]
+    environment:
+      CLIENT_URL: "http://localhost:5173"
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+    read_only: false
+
+  ai-service:
+    command: ["uvicorn","app.main:app","--reload","--host","0.0.0.0","--port","8001"]
+    ports:
+      - "127.0.0.1:8001:8001"
+    volumes:
+      - ./ai-service/app:/app/app
+      - ./ai-service/documents:/app/documents:ro
+    read_only: false
+
+  frontend:
+    build:
+      target: dev
+    image: fintrack-frontend-dev
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_URL: "http://localhost:${API_PORT:-4000}/api"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    command: ["npm","run","dev","--","--host","0.0.0.0"]
+    read_only: false

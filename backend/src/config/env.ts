@@ -16,6 +16,10 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 }
 
 export const PORT: number = port;
+export const DATABASE_SSL: 'require' | 'disable' =
+  (process.env.DATABASE_SSL?.trim().toLowerCase() ?? 'require') === 'disable'
+    ? 'disable'
+    : 'require';
 export const DATABASE_URL: string = required('DATABASE_URL');
 export const JWT_SECRET: string = required('JWT_SECRET');
 export const JWT_REFRESH_SECRET: string = required('JWT_REFRESH_SECRET');
